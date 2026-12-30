@@ -427,23 +427,8 @@ frame=t=>{
   const W=c.width,H=c.height;g.clearRect(0,0,W,H);
   const lit=fx.checked;body.classList.toggle("glow",lit);root.style.setProperty("--p",lit?flash:0);root.style.setProperty("--h",hue);
   if(lit){
-    g.globalCompositeOperation="lighter";g.lineCap="round";
-    const R=Math.hypot(W,H),power=.55+bass*.3+flash*.15;
-    const ray=(x,y,a,h)=>{const ex=x+Math.cos(a)*R,ey=y+Math.sin(a)*R;
-      [[14,`hsla(${h},100%,50%,${power*.12})`],[5,`hsla(${h},100%,55%,${power*.5})`],[1.3,`hsla(${h},100%,88%,${power})`]].forEach(([wd,col])=>{
-        g.lineWidth=wd;g.strokeStyle=col;g.beginPath();g.moveTo(x,y);g.lineTo(ex,ey);g.stroke()})};
-    // five-beam fans: two from the top corners, two from the bottom, one overhead
-    [[0,0,.8,120],[W,0,2.35,300],[0,H,-.95,190],[W,H,-2.2,55],[W/2,0,1.57,0]].forEach(([x,y,base,h],k)=>{
-      const sweep=Math.sin(t/(1100+k*230)+k*2)*.4,spread=.05+bass*.14;
-      for(let i=-2;i<=2;i++)ray(x,y,base+sweep+i*spread,h+hue*.3);
-      const dot=g.createRadialGradient(x,y,0,x,y,28+bass*25);
-      dot.addColorStop(0,"#fff");dot.addColorStop(.3,`hsla(${h+hue*.3},100%,60%,.8)`);dot.addColorStop(1,"transparent");
-      g.fillStyle=dot;g.beginPath();g.arc(x,y,55,0,7);g.fill()});
-    root.style.setProperty("--sx",Math.sin(t/900)*28+"px");
-    g.fillStyle=`hsla(${hue},100%,65%,${flash*.18})`;g.fillRect(0,0,W,H);
-    g.globalCompositeOperation="source-over";
   }
-  wave(w,t);
+  wave(w,t);window.FX={w,bass,flash,hue};
   raf=requestAnimationFrame(frame);
 };
 audio.addEventListener("pause",()=>{g.clearRect(0,0,c.width,c.height);flash=bass=0;body.classList.remove("glow")});
@@ -518,6 +503,114 @@ const box=document.createElement("label"),c=document.createElement("input");c.ty
 box.append(c," Find album covers online (sends the song name to Apple)");$("v-set").append(box);
 c.checked=true;c.onchange=()=>{S.noArt=!c.checked;saveS()};
 document.querySelector('[data-v=set]').addEventListener("click",()=>c.checked=!S.noArt);
+})();
+</script>
+<style>
+#bg,#laser{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}#bg{z-index:-1}#laser{z-index:15;mix-blend-mode:screen}
+#full{background:transparent!important}body.fullopen main,body.fullopen footer{visibility:hidden}
+body[data-matte] :is(button,select,.add,.glass,#name,#new,#ren,#del,#sleep,#back,#fwd){background:#ffffff12;border-color:transparent;box-shadow:none;backdrop-filter:none}
+body[data-matte] .art::after,body[data-matte]::after{display:none}body[data-matte] :is(#cover,#bigart){-webkit-box-reflect:unset}
+body[data-light]{color:#16181d}body[data-light] #laser{mix-blend-mode:normal}
+body[data-light] :is(button,select,.add,.glass,#name,#new,#ren,#del,#sleep,#back,#fwd,#q,textarea){background:#ffffffd9!important;color:#16181d!important;border:1px solid #0002;box-shadow:0 2px 8px #0001}
+body[data-light] :is(.i,#open,li .t,nav button){background:none!important;border:0;box-shadow:none}
+body[data-light] :is(.big,[aria-pressed=true]),body[data-light] nav [aria-pressed=true]{background:#16181d!important;color:#fff!important}
+body[data-light] :is(h1,h2){background:none;color:#16181d}body[data-light] small{color:#555b66}body[data-light] li{border-color:#0001}
+body[data-light] li.on .t{color:#16181d!important;text-shadow:none}body[data-light] li.on .t::before{filter:invert(1)}
+body[data-light].glow :is(#cover,#bigart,.glass,li .art){box-shadow:var(--sx,0) 18px 30px #0003}
+body[data-light] #themes [aria-pressed=true]{color:#fff!important}
+</style>
+<canvas id="bg"></canvas><canvas id="laser"></canvas>
+<script>
+(()=>{
+const looks={"Matte black":["#141414","#0000","matte"],"Matte clay":["#4a332d","#0000","matte"],"Matte navy":["#1b2438","#0000","matte"],
+"Minimal white":["#fafafa","#0000","light matte"],"White coral":["linear-gradient(160deg,#fff 25%,#ffc2b4)","#fff0","light"],
+"White sky":["linear-gradient(160deg,#fff 25%,#aedcff)","#fff0","light"],"White lilac":["linear-gradient(200deg,#fff 20%,#d9c4ff 70%,#ffc6e5)","#fff0","light"],
+"Sunset":["linear-gradient(180deg,#1b1147,#7a2e6d 55%,#e8734a)","#ffd16655",""],"Ocean floor":["linear-gradient(180deg,#055a6e,#021c2b 60%,#000)","#7ff5ff55",""],
+"Terminal":["#010a03","#22ff6633","matte"]};
+for(const [n,v] of Object.entries(looks))themes[n]=v;
+const apply=setTheme;
+setTheme=n=>{apply(n);const tag=(themes[S.theme][2]||"");document.body.toggleAttribute("data-light",tag.includes("light"));document.body.toggleAttribute("data-matte",tag.includes("matte"))};
+if($("themes").children.length){$("themes").textContent="";buildThemes()}
+const bg=$("bg"),lz=$("laser"),b=bg.getContext("2d"),l=lz.getContext("2d");
+let W,H;const size=()=>{W=bg.width=lz.width=innerWidth;H=bg.height=lz.height=innerHeight};size();addEventListener("resize",size);
+let power=0,lvl=0,low=0,clock=0,prev=0;
+const loop=t=>{requestAnimationFrame(loop);
+  const dt=Math.min(50,t-prev);prev=t;const F=window.FX,on=!audio.paused;
+  document.body.classList.toggle("fullopen",!$("full").hidden);
+  // about two seconds to power down, one to power up
+  power=Math.max(0,Math.min(1,power+(on&&$("fxon").checked?dt/900:-dt/2200)));
+  let rms=0;if(on&&F){for(const v of F.w)rms+=v*v;rms=Math.sqrt(rms/F.w.length)}
+  lvl+=(Math.min(1,rms*3)-lvl)*.08;low+=((on&&F?F.bass:0)-low)*.1;
+  if(!calm.matches)clock+=dt*(.4+low*1.4)*(on?1:power);
+  const light=document.body.hasAttribute("data-light"),hue=F?F.hue:200;
+  b.clearRect(0,0,W,H);
+  if(on||lvl>.01)for(let k=0;k<3;k++){b.beginPath();b.moveTo(0,H);
+    for(let i=0;i<=60;i++){const v=F?Math.abs(F.w[(i*31+k*211)%F.w.length]):0;
+      b.lineTo(i*W/60,H*(.82-k*.06)-Math.sin(i*.19+clock/500+k*2)*H*.04-lvl*H*(.28-k*.05)*(.5+.5*Math.sin(i*.31-clock/700+k))-v*H*.08)}
+    b.lineTo(W,H);b.fillStyle=`hsla(${hue+k*45},90%,${light?55:65}%,.16)`;b.fill()}
+  l.clearRect(0,0,W,H);if(!power)return;
+  const c=clock/1000,ease=power*power*(3-2*power),R=Math.hypot(W,H)*1.2;l.lineCap="round";l.globalCompositeOperation=light?"source-over":"lighter";
+  for(let i=0;i<4;i++){
+    const top=i<2,side=i%2,x=W*(side?.85:.15)+Math.sin(c*.37+i*2.1)*W*.2,y=top?-5:H+5;
+    const aim=Math.atan2(H*(.5+.4*Math.sin(c*.53+i*1.7))-y,W*(.5+.55*Math.sin(c*.71*(side?-1:1)+i*2.6))-x);
+    const h=hue+i*90,ex=x+Math.cos(aim)*R*ease,ey=y+Math.sin(aim)*R*ease;
+    for(const [wd,sat,li,al] of [[22,100,50,.1],[8,100,55,.45],[2,100,light?45:90,1]]){
+      l.lineWidth=wd*(.8+low*.5);l.strokeStyle=`hsla(${h},${sat}%,${li}%,${al*ease})`;l.beginPath();l.moveTo(x,y);l.lineTo(ex,ey);l.stroke()}}
+};
+requestAnimationFrame(loop);
+})();
+</script>
+<style>
+#themes{display:block}#themes details{margin:8px 0}summary{cursor:pointer;padding:10px 0;font-weight:700}
+#themes .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#word{font-size:40px;font-weight:800;text-align:center;min-height:54px;margin-top:12px;overflow-wrap:anywhere}
+</style>
+<script>
+(()=>{
+const el=(tag,props,parent)=>{const e=Object.assign(document.createElement(tag),props);parent&&parent.append(e);return e};
+// theme groups
+themes["Gold foil"]=["linear-gradient(135deg,#1c1403,#6b5314 35%,#1c1403 55%,#a8862a)","#ffe58a88"];
+themes["Liquid silver"]=["linear-gradient(135deg,#15171a,#70767f 30%,#1d2024 50%,#9aa1ab 72%,#111)","#ffffff77"];
+const groups={Gloss:["Gloss black","Midnight blue","Crimson","Emerald","Violet"],Shiny:["Chrome","Aurora glass","Gold foil","Liquid silver"],
+Matte:["Matte black","Matte clay","Matte navy","Terminal"],Minimal:["Minimal white"],Backdrops:["White coral","White sky","White lilac","Sunset","Ocean floor"]};
+const box=$("themes"),outer=el("details",{}),label=box.previousElementSibling;box.before(outer);el("summary",{textContent:"Themes"},outer);outer.append(box);label.remove();
+const group=()=>{const loose=[...box.querySelectorAll(":scope>button")];if(!loose.length)return;
+  for(const [g,names] of Object.entries(groups)){const d=el("details",{},box);el("summary",{textContent:g},d);const grid=el("div",{className:"grid"},d);
+    loose.filter(b=>names.includes(b.textContent)).forEach(b=>grid.append(b))}};
+const apply=setTheme;
+setTheme=n=>{apply(n);group();box.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b.textContent==S.theme))};
+if(box.children.length){box.textContent="";buildThemes()}
+
+// lyrics from LRCLIB
+const tried=new Set();
+async function find(id){
+  const t=tracks[id];if(!t||t.lyrics||S.noLyr||tried.has(id))return;tried.add(id);
+  const [a,n]=parts(t.name),clean=x=>x.replace(/\(.*?\)|\[.*?\]|_/g," ").trim();
+  if(now==id)$("lyrics").textContent="Finding lyrics…";
+  try{
+    const q=a=="Unknown artist"?"q="+encodeURIComponent(clean(n)):"track_name="+encodeURIComponent(clean(n))+"&artist_name="+encodeURIComponent(clean(a));
+    const list=await (await fetch("https://lrclib.net/api/search?"+q)).json();
+    const gap=r=>Math.abs(r.duration-audio.duration)||0;
+    const hit=list.filter(r=>r.syncedLyrics||r.plainLyrics).sort((x,y)=>!!y.syncedLyrics-!!x.syncedLyrics||gap(x)-gap(y)).sort((x,y)=>(gap(x)>5)-(gap(y)>5))[0];
+    if(hit&&!t.lyrics){t.lyrics=gap(hit)<=5&&hit.syncedLyrics||hit.plainLyrics||hit.syncedLyrics.replace(/\[.*?\]/g,"");await save("tracks",t)}
+  }catch(e){tried.delete(id)}
+  if(now==id&&$("edit").hidden)showLyrics();
+}
+audio.addEventListener("playing",()=>find(now));
+
+const word=el("div",{id:"word",hidden:true});$("lyrics").before(word);
+const mode=el("button",{textContent:"One word at a time"});$("addly").before(mode);mode.setAttribute("aria-pressed",false);
+mode.onclick=()=>{word.hidden=!word.hidden;$("lyrics").hidden=!word.hidden;mode.setAttribute("aria-pressed",!word.hidden)};
+setInterval(()=>{if(word.hidden)return;const at=audio.currentTime;let i=-1;while(i+1<lines.length&&lines[i+1].at<=at)i++;
+  let text=lines.length?"♪":"No timed lyrics";
+  if(i>=0){const w=lines[i].text.split(/\s+/).filter(Boolean),span=Math.min((lines[i+1]?lines[i+1].at:lines[i].at+4)-lines[i].at,w.length*.6);
+    if(w.length)text=w[Math.min(w.length-1,Math.floor((at-lines[i].at)/span*w.length))]}
+  if(word.textContent!=text)word.textContent=text},80);
+
+const set=$("v-set"),lab=el("label",{},set),c=el("input",{type:"checkbox",checked:true},lab);
+lab.append(" Find lyrics online (sends the song name to lrclib.net)");c.onchange=()=>{S.noLyr=!c.checked;saveS()};
+document.querySelector('[data-v=set]').addEventListener("click",()=>c.checked=!S.noLyr);
+el("p",{innerHTML:"<small>Version 6</small>"},set);
 })();
 </script>
 </body></html>
