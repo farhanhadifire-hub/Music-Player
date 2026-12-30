@@ -161,12 +161,15 @@ async function init(){
 }
 function applyEq(){S.eq.forEach((g,i)=>{$("b"+i).value=g;$("b"+i).nextSibling.textContent=g+" dB";if(filters[i])filters[i].gain.value=g})}
 function setupAudio(){
+  if(navigator.audioSession)navigator.audioSession.type="playback";
   if(ctx){ctx.resume();return}
   const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
-  ctx=new C();let node=ctx.createMediaElementSource(audio);
+  ctx=new C();ctx.onstatechange=wake;let node=ctx.createMediaElementSource(audio);
   freqs.forEach((f,i)=>{const b=ctx.createBiquadFilter();b.type=i==0?"lowshelf":i==4?"highshelf":"peaking";b.frequency.value=f;b.gain.value=S.eq[i];node.connect(b);node=b;filters[i]=b});
   an=ctx.createAnalyser();an.fftSize=2048;node.connect(an);an.connect(ctx.destination);
 }
+const wake=()=>{if(ctx&&ctx.state!="running"&&ctx.state!="closed"&&!audio.paused)ctx.resume().catch(()=>{})};
+audio.addEventListener("playing",wake);document.addEventListener("visibilitychange",wake);
 function render(){
   $("list").replaceChildren(...Object.keys(S.lists).map(n=>new Option(n,n,false,n==S.cur)));
   const ids=S.lists[S.cur];
@@ -253,7 +256,7 @@ audio.addEventListener("pause",()=>document.body.classList.remove("playing"));
 let timer,mins=0;
 $("sleep").onclick=()=>{mins={0:15,15:30,30:60,60:0}[mins];clearTimeout(timer);if(mins)timer=setTimeout(()=>{audio.pause();mins=0;$("sleep").textContent="Sleep: off"},mins*6e4);$("sleep").textContent="Sleep: "+(mins?mins+" min":"off")};
 audio.onended=()=>step(1);
-if("mediaSession"in navigator){navigator.mediaSession.setActionHandler("nexttrack",()=>step(1));navigator.mediaSession.setActionHandler("previoustrack",()=>step(-1))}
+if("mediaSession"in navigator){navigator.mediaSession.setActionHandler("play",()=>{setupAudio();audio.play()});navigator.mediaSession.setActionHandler("pause",()=>audio.pause());navigator.mediaSession.setActionHandler("nexttrack",()=>step(1));navigator.mediaSession.setActionHandler("previoustrack",()=>step(-1))}
 $("preset").onchange=e=>{if(presets[e.target.value]){S.eq=[...presets[e.target.value]];applyEq();saveS()}};
 $("files").onchange=async e=>{
   const all=[...e.target.files],lrc=all.filter(f=>/\.lrc$/i.test(f.name));
@@ -282,7 +285,7 @@ $("del").onclick=e=>{
   if(armed!=S.cur){armed=S.cur;$("msg2").textContent='Press Delete again to remove "'+S.cur+'".';return}
   delete S.lists[S.cur];S.cur=Object.keys(S.lists)[0];armed=null;$("msg2").textContent="";saveS();render();
 };
-addEventListener("pointermove",e=>{const r=document.documentElement.style;r.setProperty("--mx",e.clientX/innerWidth*100+"%");r.setProperty("--my",e.clientY+"px")});
+let ptr;addEventListener("pointermove",e=>{const first=!ptr;ptr=e;if(first)requestAnimationFrame(()=>{const r=document.documentElement.style;r.setProperty("--mx",ptr.clientX/innerWidth*100+"%");r.setProperty("--my",ptr.clientY+"px");ptr=null})});
 let lines=[],cur=-1;
 function showLyrics(){
   const raw=(now&&tracks[now].lyrics)||"";lines=[];cur=-1;
@@ -350,7 +353,7 @@ const favB=el("button",{textContent:"♥ Favourites"},bar);favB.setAttribute("ar
 const sort=el("select",{},bar);sort.setAttribute("aria-label","Sort this playlist");
 ["Sort…","Title","Artist","Most played"].forEach(n=>sort.add(new Option(n)));
 const info=el("small",{},bar),queue=[];
-let onlyFav=false,restored=false,counted=null,saved=0;
+let onlyFav=false,restored=false,counted=null;
 const filter=()=>{const ids=S.lists[S.cur]||[];let n=0;
   [...$("songs").children].forEach((li,i)=>{const id=ids[i];li.hidden=!tracks[id].name.toLowerCase().includes(q.value.trim().toLowerCase())||onlyFav&&!(S.fav||{})[id];li.hidden||n++});
   info.textContent=n+(n==1?" song":" songs")+(queue.length?", "+queue.length+" queued":"")};
@@ -369,7 +372,7 @@ render=()=>{draw();S.fav=S.fav||{};
 function restore(){
   const l=S.last;if(restored||!l||now||!tracks[l.id])return;restored=true;
   now=l.id;playing=l.list;audio.src=url=URL.createObjectURL(tracks[now].file);
-  audio.addEventListener("loadedmetadata",()=>audio.currentTime=l.t||0,{once:true});
+  const rid=l.id,rt0=l.t||0;audio.addEventListener("loadedmetadata",()=>{if(now==rid)audio.currentTime=rt0},{once:true});
   const [a,t]=parts(tracks[now].name);$("now").textContent=t;$("artist").textContent=a;$("open").textContent=t+" · "+a;
   document.querySelector("#mini .art").textContent=$("bigart").textContent=t[0];
   setSpeed(S.speed||1);render();showLyrics()}
@@ -383,7 +386,6 @@ const remember=()=>{if(now){S.last={id:now,list:playing,t:audio.currentTime};sav
 audio.addEventListener("pause",remember);
 audio.addEventListener("play",()=>{restored=true;setSpeed(S.speed||1);
   if(counted!=now){counted=now;(S.plays=S.plays||{})[now]=(S.plays[now]||0)+1}});
-audio.addEventListener("timeupdate",()=>{if(!audio.paused&&Date.now()-saved>5000){saved=Date.now();remember()}});
 addEventListener("keydown",e=>{
   if(e.ctrlKey||e.metaKey||e.altKey||e.target.closest("input,textarea,select,button"))return;
   const k=e.key.toLowerCase(),act={" ":toggle,arrowright:()=>audio.currentTime+=10,arrowleft:()=>audio.currentTime-=10,n:()=>step(1),p:()=>step(-1),"/":()=>q.focus()}[k];
@@ -423,19 +425,22 @@ audio.addEventListener("play",()=>{if(last==now)return;last=now;S.recent=[now,..
 // stage lights; full flashes are limited to under 3 per second
 let beat=0,flash=0,avg=0,hue=200,bass=0;
 const size=()=>{c.width=innerWidth;c.height=innerHeight};size();addEventListener("resize",size);
+let fd,wd,pv="";
+const lamps=["cover","bigart","play","start"].map($);
 frame=t=>{
   if(!an)return;
-  const f=new Uint8Array(an.frequencyBinCount),w=new Float32Array(an.fftSize);an.getByteFrequencyData(f);an.getFloatTimeDomainData(w);
-  const db=Math.max(-60,20*Math.log10(Math.sqrt(w.reduce((a,v)=>a+v*v,0)/w.length)||1e-3));
-  $("meter").value=db;$("db").textContent="Level: "+Math.round(db)+" dB";
-  bass=f.slice(1,9).reduce((a,v)=>a+v,0)/8/255;
+  if(!fd){fd=new Uint8Array(an.frequencyBinCount);wd=new Float32Array(an.fftSize)}
+  an.getByteFrequencyData(fd);an.getFloatTimeDomainData(wd);
+  let sq=0;for(let i=0;i<wd.length;i++)sq+=wd[i]*wd[i];
+  const db=Math.max(-60,20*Math.log10(Math.sqrt(sq/wd.length)||1e-3));
+  let sum=0;for(let i=1;i<9;i++)sum+=fd[i];bass=sum/8/255;
   if(db>+$("trig").value&&bass>.4&&bass>avg*1.12&&t-beat>400){beat=t;flash=1;hue=45+(hue+67)%270}
   avg=avg*.95+bass*.05;flash*=.9;
-  const W=c.width,H=c.height;g.clearRect(0,0,W,H);
-  const lit=fx.checked;body.classList.toggle("glow",lit);root.style.setProperty("--p",lit?flash:0);root.style.setProperty("--h",hue);
-  if(lit){
-  }
-  wave(w,t);window.FX={w,bass,flash,hue};
+  const lit=fx.checked;body.classList.toggle("glow",lit);
+  const p=lit?flash.toFixed(2):"0",key=p+" "+hue;
+  if(key!=pv){pv=key;for(const e of lamps){e.style.setProperty("--p",p);e.style.setProperty("--h",hue)}}
+  if(!$("full").hidden)wave(wd,t);
+  window.FX={w:wd,bass,flash,hue};
   raf=requestAnimationFrame(frame);
 };
 audio.addEventListener("pause",()=>{g.clearRect(0,0,c.width,c.height);flash=bass=0;body.classList.remove("glow")});
@@ -540,12 +545,14 @@ setTheme=n=>{apply(n);const tag=(themes[S.theme][2]||"");document.body.toggleAtt
 if($("themes").children.length){$("themes").textContent="";buildThemes()}
 const bg=$("bg"),lz=$("laser"),b=bg.getContext("2d"),l=lz.getContext("2d");
 let W,H;const size=()=>{W=bg.width=lz.width=innerWidth;H=bg.height=lz.height=innerHeight};size();addEventListener("resize",size);
-let power=0,lvl=0,low=0,clock=0,prev=0;
+let power=0,lvl=0,low=0,clock=0,prev=0,idle=false;
 const loop=t=>{requestAnimationFrame(loop);
   const dt=Math.min(50,t-prev);prev=t;const F=window.FX,on=!audio.paused;
   document.body.classList.toggle("fullopen",!$("full").hidden);
   // about two seconds to power down, one to power up
   power=Math.max(0,Math.min(1,power+(on&&$("fxon").checked?dt/900:-dt/2200)));
+  if(!on&&!power&&lvl<=.01){if(!idle){idle=true;b.clearRect(0,0,W,H);l.clearRect(0,0,W,H)}return}
+  idle=false;
   let rms=0;if(on&&F){for(const v of F.w)rms+=v*v;rms=Math.sqrt(rms/F.w.length)}
   lvl+=(Math.min(1,rms*3)-lvl)*.08;low+=((on&&F?F.bass:0)-low)*.1;
   if(!calm.matches)clock+=dt*(.4+low*1.4)*(on?1:power);
@@ -763,8 +770,9 @@ const boostB=[...document.querySelectorAll("button")].find(b=>b.textContent=="Ba
 
 // gestures
 const acts={next:["Skip to next song",()=>step(1)],prev:["Previous song",()=>step(-1)],boost:["Bass boost on or off",()=>boostB.click()],
-  toggle:["Play or pause",()=>toggle()],fav:["Favourite",()=>{if(!now)return;S.fav=S.fav||{};S.fav[now]=!S.fav[now];saveS();render()}],concert:["Concert mode on or off",()=>window.concert()],none:["Nothing",()=>{}]};
-const gest=()=>S.gest||{double:"next",hold:"boost"};
+  toggle:["Play or pause",()=>toggle()],fav:["Favourite",()=>{if(!now)return;S.fav=S.fav||{};S.fav[now]=!S.fav[now];saveS();render()}],none:["Nothing",()=>{}]};
+const gest=()=>{if(!S.tapOff){S.tapOff=1;if(S.gest&&S.gest.double=="next")S.gest.double="none"}
+  const g={double:"none",hold:"boost",...S.gest};for(const k in g)if(!acts[g[k]])g[k]="none";return g};
 const d=el("details",{},sets);el("summary",{textContent:"Gestures"},d);
 el("p",{innerHTML:"<small>Use these on a song, the big artwork or the mini player.</small>"},d);
 const picks={};for(const [k,n] of [["double","Double tap"],["hold","Press and hold"]]){const s=el("select",{},el("label",{textContent:n+" "},d));
@@ -778,8 +786,9 @@ addEventListener("pointermove",e=>{if(from&&Math.hypot(e.clientX-from[0],e.clien
 ["pointerup","pointercancel"].forEach(n=>addEventListener(n,()=>clearTimeout(holdT),true));
 addEventListener("contextmenu",e=>{if(target(e))e.preventDefault()});
 // wait briefly on a tap to see whether it is a double tap
-addEventListener("click",e=>{const t=target(e);if(!t||pass||e.target.closest("#mplay"))return;e.stopPropagation();e.preventDefault();
-  if(held){held=false;return}
+addEventListener("click",e=>{const t=target(e);if(!t||pass||e.target.closest("#mplay"))return;
+  if(held){held=false;e.stopPropagation();e.preventDefault();return}
+  if(gest().double=="none")return;e.stopPropagation();e.preventDefault();
   if(tap&&tap.t==t){clearTimeout(tap.id);tap=null;return run("double")}
   const hit=e.target.closest("button");tap={t,id:setTimeout(()=>{tap=null;if(hit){pass=true;hit.click();pass=false}},280)}},true);
 
@@ -988,7 +997,7 @@ const a=new C();let done=false;
 const sound=()=>{if(done||a.state!="running")return;done=true;const t=a.currentTime+.05;
   const note=(f,at,len,vol,type="sine",to=f)=>{const o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.setValueAtTime(f,t+at);o.frequency.exponentialRampToValueAtTime(to,t+at+len);
     g.gain.setValueAtTime(.001,t+at);g.gain.exponentialRampToValueAtTime(vol,t+at+.03);g.gain.exponentialRampToValueAtTime(.001,t+at+len);o.connect(g).connect(a.destination);o.start(t+at);o.stop(t+at+len)};
-  note(110,0,.35,.7,"sine",55);note(147,.22,1.8,.7,"sine",73);[294,440,587,880].forEach((f,i)=>note(f,.25+i*.07,1.8,.09,"triangle"))};
+  setTimeout(()=>a.close(),2600);note(110,0,.35,.7,"sine",55);note(147,.22,1.8,.7,"sine",73);[294,440,587,880].forEach((f,i)=>note(f,.25+i*.07,1.8,.09,"triangle"))};
 a.resume().then(sound);sound();
 // browsers that block sound until a touch: a tap during the intro lets it play
 $("splash").addEventListener("pointerdown",()=>a.resume().then(sound));
@@ -1037,77 +1046,8 @@ const w=setInterval(()=>{if(!$("themes").querySelector("button"))return;clearInt
 </script>
 <style>
 #laser{opacity:.75!important}
-#show,#shade{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;display:none}
-#show{z-index:19;mix-blend-mode:screen}#shade{z-index:-1}
-body.concert #show,body.concert #shade{display:block}body.concert #laser{display:none}
+#stage{display:none}
 </style>
-<canvas id="shade"></canvas><canvas id="show"></canvas>
-<script>
-(()=>{
-const show=$("show"),shade=$("shade"),x=show.getContext("2d"),y=shade.getContext("2d");
-let W,H,on=false,boxes=[],seen=0,finger=null,prev=0,clock=0,lvl=0,low=0,hit=0,flash=0,hue=200,puffs=[];
-const size=()=>{W=show.width=shade.width=innerWidth;H=show.height=shade.height=innerHeight};size();addEventListener("resize",size);
-const puff=document.createElement("canvas");puff.width=puff.height=128;{const c=puff.getContext("2d"),g=c.createRadialGradient(64,64,0,64,64,64);g.addColorStop(0,"#fff5");g.addColorStop(1,"#fff0");c.fillStyle=g;c.fillRect(0,0,128,128)}
-// the solid things on screen that block light
-const scan=()=>{boxes=[...document.querySelectorAll("button,.add,#disc,.art,.tiles>div")].filter(e=>!e.closest("#splash")&&(!e.checkVisibility||e.checkVisibility({checkVisibilityCSS:true})))
-  .map(e=>{const r=e.getBoundingClientRect();return{l:r.left,t:r.top,r:r.right,b:r.bottom,round:e.id=="disc"}}).filter(r=>r.r>r.l&&r.b>0&&r.t<H).slice(0,50)};
-function cast(px,py,dx,dy,skip){
-  let best={d:1e9,nx:0,ny:0,o:null};
-  for(const [d,nx,ny] of [[-px/dx,1,0],[(W-px)/dx,-1,0],[-py/dy,0,1],[(H-py)/dy,0,-1]])if(d>.5&&d<best.d)best={d,nx,ny,o:null};
-  for(const o of boxes){if(o==skip)continue;
-    if(o.round){const cx=(o.l+o.r)/2,cy=(o.t+o.b)/2,R=(o.r-o.l)/2,qx=px-cx,qy=py-cy,b=qx*dx+qy*dy,k=b*b-(qx*qx+qy*qy-R*R);
-      if(k>0){const d=-b-Math.sqrt(k);if(d>.5&&d<best.d)best={d,nx:(qx+dx*d)/R,ny:(qy+dy*d)/R,o}}continue}
-    const x1=(o.l-px)/dx,x2=(o.r-px)/dx,y1=(o.t-py)/dy,y2=(o.b-py)/dy,inX=Math.min(x1,x2),inY=Math.min(y1,y2),d=Math.max(inX,inY);
-    if(d>.5&&d<best.d&&d<Math.min(Math.max(x1,x2),Math.max(y1,y2)))best={d,o,nx:inX>inY?-Math.sign(dx):0,ny:inX>inY?0:-Math.sign(dy)}}
-  return best}
-const glow=(c,px,py,r,col)=>{const g=c.createRadialGradient(px,py,0,px,py,r);g.addColorStop(0,col);g.addColorStop(1,"transparent");c.fillStyle=g;c.fillRect(px-r,py-r,r*2,r*2)};
-function loop(t){
-  if(!on)return;requestAnimationFrame(loop);
-  const dt=Math.min(50,t-prev);prev=t;clock+=dt/1000*(.5+low*1.5);if(t-seen>250){seen=t;scan()}
-  const F=window.FX,live=!audio.paused&&F;let rms=0,bass=0;
-  if(live){for(const v of F.w)rms+=v*v;rms=Math.min(1,Math.sqrt(rms/F.w.length)*3);bass=F.bass}
-  lvl+=(rms-lvl)*.25;
-  if(live&&bass>.3&&bass>low*1.15&&t-hit>400){hit=t;flash=1;hue=(hue+75)%360}
-  low+=(bass-low)*.08;flash*=.86;
-  // spotlight and the shadows it throws
-  const lx=W*(.5+.4*Math.sin(clock*.7)),ly=-60;y.clearRect(0,0,W,H);glow(y,lx,H*.15,H*(.6+lvl*.3),`hsla(${hue},90%,60%,${.25+lvl*.35})`);
-  y.fillStyle="#0009";y.shadowColor="#000";y.shadowBlur=18;
-  for(const o of boxes){const a=[o.l,o.b],b=[o.r,o.b],far=([px,py])=>[px+(px-lx)*.35,py+(py-ly)*.35];y.beginPath();y.moveTo(...a);y.lineTo(...b);y.lineTo(...far(b));y.lineTo(...far(a));y.fill()}
-  y.shadowBlur=0;
-  x.globalCompositeOperation="source-over";x.clearRect(0,0,W,H);x.globalCompositeOperation="lighter";x.lineCap="round";
-  // smoke from both sides of the stage, thicker on bass
-  if(live&&bass>.2&&puffs.length<60)for(const side of [0,1])if(Math.random()<bass*.35)puffs.push({x:side?W-20:20,y:H,vx:(side?-1:1)*(.3+Math.random()*1.4),vy:-1-bass*3*Math.random(),r:30,life:1});
-  puffs=puffs.filter(p=>(p.life-=dt/4000)>0);
-  x.globalCompositeOperation="source-over";
-  for(const p of puffs){p.x+=p.vx;p.y+=p.vy;p.vy*=.99;p.r+=.9;x.globalAlpha=p.life*.3;x.drawImage(puff,p.x-p.r,p.y-p.r,p.r*2,p.r*2)}
-  x.globalAlpha=1;x.globalCompositeOperation="lighter";
-  // lasers: traced ray by ray, bouncing off whatever they hit
-  for(let i=0;i<5;i++){
-    let px=i%2?W-2:2,py=H*[.08,.27,.46,.65,.84][i],skip=null;
-    const tx=finger?finger[0]+Math.cos(i+clock*3)*30:W*(.5+.5*Math.sin(clock*.9+i*2.1)),ty=finger?finger[1]+Math.sin(i+clock*3)*30:H*(.5+.4*Math.sin(clock*.6+i*1.3));
-    const n=Math.hypot(tx-px,ty-py)||1;let dx=(tx-px)/n||1e-4,dy=(ty-py)/n||1e-4,power=.35+lvl*.65;
-    const col=`hsl(${(hue+i*72)%360} 100% 60%)`;
-    for(let k=0;k<4;k++){const h=cast(px,py,dx,dy,skip),ex=px+dx*h.d,ey=py+dy*h.d;
-      for(const [wd,al] of [[14+lvl*26,.1],[5+lvl*6,.35],[1.5,.9]]){x.strokeStyle=al>.8?"#fff":col;x.globalAlpha=al*power;x.lineWidth=wd;x.beginPath();x.moveTo(px,py);x.lineTo(ex,ey);x.stroke()}
-      x.globalAlpha=power;glow(x,ex,ey,14+lvl*30,col);
-      const dot=dx*h.nx+dy*h.ny;dx=(dx-2*dot*h.nx)||1e-4;dy=(dy-2*dot*h.ny)||1e-4;px=ex;py=ey;skip=h.o;power*=.6}}
-  x.globalAlpha=1;
-  if(flash>.05&&!calm.matches){x.fillStyle=`hsla(${hue},100%,70%,${flash*.35})`;x.fillRect(0,0,W,H)}
-}
-const say=m=>{$("toast").textContent=m;$("toast").style.opacity=1;setTimeout(()=>$("toast").style.opacity=0,2600)};
-window.concert=()=>{on=!on;document.body.classList.toggle("concert",on);box.checked=on;puffs=[];
-  if(on){setupAudio();prev=performance.now();seen=0;requestAnimationFrame(loop);say(calm.matches?"Concert mode on":"Concert mode: flashing lights")}else say("Concert mode off")};
-const label=document.createElement("label");label.innerHTML='<input type="checkbox"> Concert mode (flashing). Two-finger tap switches it.';const box=label.firstChild;box.onchange=()=>window.concert();
-[...document.querySelectorAll("#v-set>details")].find(d=>d.firstChild.textContent.startsWith("Lights")).append(label);
-// two-finger tap
-let two=null;
-addEventListener("touchstart",e=>{if(e.touches.length==2)two={t:Date.now(),x:e.touches[0].clientX,y:e.touches[0].clientY}},{passive:true});
-addEventListener("touchmove",e=>{finger=[e.touches[0].clientX,e.touches[0].clientY];if(two&&Math.hypot(finger[0]-two.x,finger[1]-two.y)>20)two=null},{passive:true});
-addEventListener("touchend",e=>{if(e.touches.length)return;finger=null;if(two&&Date.now()-two.t<450)window.concert();two=null});
-addEventListener("pointermove",e=>{if(e.pointerType=="mouse"){finger=[e.clientX,e.clientY];clearTimeout(box.t);box.t=setTimeout(()=>finger=null,800)}});
-addEventListener("keydown",e=>{if(e.key=="c"&&!e.target.closest("input,textarea"))window.concert()});
-})();
-</script>
 <style>
 #edge{position:fixed;inset:0;z-index:18;pointer-events:none;opacity:0;box-shadow:inset 0 0 calc(12px + var(--lv,0)*60px) calc(1px + var(--lv,0)*9px) hsl(var(--lh,200) 100% 60%)}
 body.lit #edge{opacity:calc(.3 + var(--lv,0)*.7)}
@@ -1118,12 +1058,15 @@ body.lit #mini,body.lit #disc{box-shadow:0 0 calc(8px + var(--lv,0)*45px) hsl(va
 <script>
 (()=>{
 let lv=0;const b=document.body;
+const parts=["edge","mini","disc","v-home","v-library","v-stats"].map($);
 const tick=()=>{requestAnimationFrame(tick);
   const F=window.FX,on=!audio.paused&&F&&$("fxon").checked;let v=0;
   if(on){for(const n of F.w)v+=n*n;v=Math.min(1,Math.sqrt(v/F.w.length)*2.5)}
   // eased, so the lights swell and fade without strobing
   lv+=(v-lv)*(v>lv?.18:.07);b.classList.toggle("lit",!!on||lv>.02);
-  b.style.setProperty("--lv",lv.toFixed(3));b.style.setProperty("--lh",Math.round((190+lv*220)%360))};
+  const l=lv.toFixed(2),h=Math.round((190+lv*220)%360),key=l+" "+h;
+  for(const e of parts){if(e.dataset.lv==key||e.hidden||(e.id=="disc"&&$("full").hidden))continue;
+    e.dataset.lv=key;e.style.setProperty("--lv",l);e.style.setProperty("--lh",h)}};
 tick();
 })();
 </script>
@@ -1143,6 +1086,7 @@ const w=setInterval(()=>{if(!$("themes").querySelector("button"))return;
 ["loadedmetadata","playing"].forEach(n=>audio.addEventListener(n,seek));
 audio.addEventListener("timeupdate",()=>{if(!audio.paused&&Date.now()-saved>2000){saved=Date.now();keep()}});
 ["pause","seeked"].forEach(n=>audio.addEventListener(n,keep));
+$("seek").addEventListener("input",()=>want=null);
 addEventListener("pagehide",keep);document.addEventListener("visibilitychange",()=>{if(document.hidden)keep()});
 })();
 </script>
