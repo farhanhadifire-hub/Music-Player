@@ -572,7 +572,7 @@ const el=(tag,props,parent)=>{const e=Object.assign(document.createElement(tag),
 themes["Gold foil"]=["linear-gradient(135deg,#1c1403,#6b5314 35%,#1c1403 55%,#a8862a)","#ffe58a88"];
 themes["Liquid silver"]=["linear-gradient(135deg,#15171a,#70767f 30%,#1d2024 50%,#9aa1ab 72%,#111)","#ffffff77"];
 const groups={Gloss:["Gloss black","Midnight blue","Crimson","Emerald","Violet"],Shiny:["Chrome","Aurora glass","Gold foil","Liquid silver"],
-Matte:["Matte black","Matte clay","Matte navy","Terminal"],Minimal:["Minimal white"],Backdrops:["White coral","White sky","White lilac","Sunset","Ocean floor"]};
+Matte:["Matte black","Matte clay","Matte navy","Terminal"],Minimal:["Minimal white"],Backdrops:["White coral","White sky","White lilac","Sunset","Ocean floor","Vaporwave"]};
 const box=$("themes"),outer=el("details",{}),label=box.previousElementSibling;box.before(outer);el("summary",{textContent:"Themes"},outer);outer.append(box);label.remove();
 const group=()=>{const loose=[...box.querySelectorAll(":scope>button")];if(!loose.length)return;
   for(const [g,names] of Object.entries(groups)){const d=el("details",{},box);el("summary",{textContent:g},d);const grid=el("div",{className:"grid"},d);
@@ -598,19 +598,77 @@ async function find(id){
 }
 audio.addEventListener("playing",()=>find(now));
 
-const word=el("div",{id:"word",hidden:true});$("lyrics").before(word);
-const mode=el("button",{textContent:"One word at a time"});$("addly").before(mode);mode.setAttribute("aria-pressed",false);
-mode.onclick=()=>{word.hidden=!word.hidden;$("lyrics").hidden=!word.hidden;mode.setAttribute("aria-pressed",!word.hidden)};
-setInterval(()=>{if(word.hidden)return;const at=audio.currentTime;let i=-1;while(i+1<lines.length&&lines[i+1].at<=at)i++;
-  let text=lines.length?"♪":"No timed lyrics";
-  if(i>=0){const w=lines[i].text.split(/\s+/).filter(Boolean),span=Math.min((lines[i+1]?lines[i+1].at:lines[i].at+4)-lines[i].at,w.length*.6);
-    if(w.length)text=w[Math.min(w.length-1,Math.floor((at-lines[i].at)/span*w.length))]}
-  if(word.textContent!=text)word.textContent=text},80);
+const kar=el("div",{id:"kar",hidden:true});$("lyrics").before(kar);
+const prev=el("p",{},kar),line=el("p",{className:"now"},kar),next=el("p",{},kar);
+const mode=el("button",{textContent:"Karaoke"});$("addly").before(mode);
+let on=true,shown=null;mode.setAttribute("aria-pressed",on);
+mode.onclick=()=>{on=!on;mode.setAttribute("aria-pressed",on)};
+el("button",{textContent:"Find lyrics again",onclick:()=>{if(!now)return;tried.delete(now);tracks[now].lyrics="";find(now)}},$("addly").parentElement).id="again";
+$("addly").before($("again"));
+const tick=()=>{requestAnimationFrame(tick);
+  const show=on&&lines.length>0&&$("edit").hidden;kar.hidden=!show;$("lyrics").hidden=show;if(!show)return;
+  const at=audio.currentTime;let i=-1;while(i+1<lines.length&&lines[i+1].at<=at)i++;
+  const l=lines[i],key=lines.length+":"+i+":"+(l?l.text:"")+now;
+  if(key!=shown){shown=key;prev.textContent=lines[i-1]?.text||"";next.textContent=lines[i+1]?.text||"";
+    line.replaceChildren(...(l&&l.text?l.text.split(/\s+/):["♪"]).flatMap(w=>[el("span",{textContent:w})," "]))}
+  if(!l)return;
+  const words=line.querySelectorAll("span"),dur=Math.max(.5,Math.min((lines[i+1]?lines[i+1].at:l.at+5)-l.at,words.length*.6+.8));
+  const total=[...words].reduce((n,w)=>n+w.textContent.length+1,0);let done=(at-l.at)/dur*total;
+  words.forEach(w=>{const n=w.textContent.length+1;w.style.setProperty("--f",Math.max(0,Math.min(1,done/n))*100+"%");done-=n})};
+requestAnimationFrame(tick);
 
 const set=$("v-set"),lab=el("label",{},set),c=el("input",{type:"checkbox",checked:true},lab);
 lab.append(" Find lyrics online (sends the song name to lrclib.net)");c.onchange=()=>{S.noLyr=!c.checked;saveS()};
 document.querySelector('[data-v=set]').addEventListener("click",()=>c.checked=!S.noLyr);
-el("p",{innerHTML:"<small>Version 6</small>"},set);
+el("p",{innerHTML:"<small>Version 7</small>"},set);
+})();
+</script>
+<style>
+#laser{z-index:-1!important;opacity:.4}
+#kar{text-align:center;margin:16px 0;min-height:200px}#kar p{margin:10px 0;opacity:.4;font-size:17px}
+#kar p.now{opacity:1;font-size:30px;font-weight:800;line-height:1.3}
+#kar span{background:linear-gradient(90deg,var(--accent,#7cc7ff) var(--f,0%),currentColor var(--f,0%));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+body[data-look] :is(.big,[aria-pressed=true],nav [aria-pressed=true]){background:var(--accent)!important;color:var(--on,#000)!important;border-color:transparent}
+body[data-look] .big{box-shadow:0 0 28px var(--accent)}body[data-look] input{accent-color:var(--accent)}
+body[data-look] .art:not(.has){background:linear-gradient(140deg,var(--accent),#111 75%)}
+body[data-look="Terminal"]{font-family:ui-monospace,Menlo,monospace;color:#4dff88}
+body[data-look="Terminal"] :is(button,.glass,select){border-radius:4px;border:1px solid #2f6!important}
+body[data-look^="Matte"] :is(button,.glass,select,.add){border-radius:12px}
+body[data-look="Minimal white"] :is(button,.glass,select,.add){box-shadow:none;border-color:#0001!important;border-radius:8px}
+#themes .grid button i{height:84px;position:relative}
+#themes .grid button i::after{content:"";position:absolute;left:10px;right:10px;bottom:10px;height:16px;border-radius:99px;background:linear-gradient(90deg,var(--a) 30%,#ffffff55 30%);box-shadow:0 2px 8px #0006}
+</style>
+<script>
+(()=>{
+const grid=(c,n)=>`repeating-linear-gradient(0deg,${c} 0 1px,transparent 1px ${n}px),repeating-linear-gradient(90deg,${c} 0 1px,transparent 1px ${n}px)`;
+const accent={"Gloss black":"#e8eaed","Midnight blue":"#5b9dff","Crimson":"#ff4d6a","Emerald":"#35e0a1","Violet":"#c084fc","Chrome":"#dfe4ea","Aurora glass":"#7ee8fa","Gold foil":"#ffd66b","Liquid silver":"#f1f5f9",
+"Matte black":"#d9d9d9","Matte clay":"#f0a98a","Matte navy":"#9db4ff","Terminal":"#33ff77","Minimal white":"#111111","White coral":"#e4572e","White sky":"#1677d2","White lilac":"#7c4dce","Sunset":"#ffb25c","Ocean floor":"#4fe3e3","Vaporwave":"#ff6ad5"};
+const art={"Sunset":"radial-gradient(circle at 50% 62%,#ffe08a 0 9%,#ff8a5c88 10%,transparent 24%),linear-gradient(180deg,#160f3d,#6d2a6f 45%,#e8734a 70%,#2a0f2e 71%)",
+"Ocean floor":"repeating-linear-gradient(105deg,#ffffff00 0 40px,#9ff6ff18 60px,#ffffff00 90px),linear-gradient(180deg,#0a7285,#032536 55%,#000)",
+"Gold foil":"repeating-linear-gradient(115deg,#ffffff00 0 3px,#fff3b014 4px,#ffffff00 7px),linear-gradient(135deg,#140e02,#7a5f18 30%,#1c1403 50%,#c9a43e 72%,#1c1403)",
+"Liquid silver":"radial-gradient(60% 40% at 20% 25%,#cfd6de88,transparent),radial-gradient(50% 35% at 85% 60%,#aab2bd77,transparent),linear-gradient(160deg,#0f1114,#565d66 45%,#101215 60%,#3b4048)",
+"Terminal":grid("#22ff6618",28)+",linear-gradient(#010a03,#010a03)",
+"Matte clay":"linear-gradient(170deg,#5c3f35,#3a2721)","Matte navy":"linear-gradient(170deg,#26314d,#151b2b)","Matte black":"linear-gradient(170deg,#1c1c1c,#0f0f0f)",
+"Vaporwave":grid("#ff6ad533",44)+",radial-gradient(circle at 50% 30%,#ffd36e 0 8%,transparent 22%),linear-gradient(180deg,#22094a,#7b2a8f 55%,#0b7f9c)"};
+themes.Vaporwave=["#22094a","#ff6ad544"];
+for(const [n,v] of Object.entries(art))themes[n][0]=v;
+const apply=setTheme;
+setTheme=n=>{apply(n);const c=accent[S.theme]||"#7cc7ff",r=document.body;r.dataset.look=S.theme;r.style.setProperty("--accent",c);
+  r.style.setProperty("--on",r.hasAttribute("data-light")?"#fff":"#000");
+  $("themes").querySelectorAll("button").forEach(b=>b.style.setProperty("--a",accent[b.textContent]))};
+if($("themes").children.length){$("themes").textContent="";buildThemes()}
+const v=[...document.querySelectorAll("#themes details")];
+
+// remove repeated song files: same name (ignoring "copy" or "(1)") and same size
+const key=id=>{const t=tracks[id];return t.name.toLowerCase().replace(/(\s*\(\d+\)|\s+copy)$/,"").trim()+"|"+t.file.size};
+const draw=render;
+render=()=>{let cut=0;
+  for(const n in S.lists){const seen=new Set(),keep=S.lists[n].filter(id=>{if(!tracks[id])return false;const k=key(id);return !seen.has(k)&&!!seen.add(k)});
+    cut+=S.lists[n].length-keep.length;if(keep.length!=S.lists[n].length)S.lists[n]=keep}
+  if(cut){saveS();$("msg").textContent="Removed "+cut+" repeated song"+(cut>1?"s.":".")}
+  draw()};
+if((S.lists[S.cur]||[]).length)render();
+[...document.querySelectorAll("p")].forEach(x=>{if(x.textContent=="Version 6")x.innerHTML="<small>Version 7</small>"});
 })();
 </script>
 </body></html>
