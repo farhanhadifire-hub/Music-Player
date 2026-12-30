@@ -1,6 +1,6 @@
 # Glass Player
 
-A music player that runs in your browser. Songs stay on your device; nothing is uploaded.
+A music player that runs in your browser. Your audio files stay on your device. To find album covers, the song name is sent to Apple (you can turn this off in Settings).
 
 ## Put it online with GitHub Pages
 1. Create a repository and upload `index.html` and `README.md`.
