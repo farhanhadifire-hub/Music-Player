@@ -557,8 +557,8 @@ const loop=t=>{requestAnimationFrame(loop);
     b.lineTo(W,H);b.fillStyle=`hsla(${hue+k*45},90%,${light?55:65}%,.16)`;b.fill()}
   l.clearRect(0,0,W,H);if(!power)return;
   const c=clock/1000,ease=power*power*(3-2*power),R=Math.hypot(W,H)*1.2;l.lineCap="round";l.globalCompositeOperation=light?"source-over":"lighter";
-  for(let i=0;i<4;i++){
-    const top=i<2,side=i%2,x=W*(side?.85:.15)+Math.sin(c*.37+i*2.1)*W*.2,y=top?-5:H+5;
+  for(let i=0;i<2;i++){
+    const top=i<1,side=i%2,x=W*(side?.85:.15)+Math.sin(c*.37+i*2.1)*W*.2,y=top?-5:H+5;
     const aim=Math.atan2(H*(.5+.4*Math.sin(c*.53+i*1.7))-y,W*(.5+.55*Math.sin(c*.71*(side?-1:1)+i*2.6))-x);
     const h=hue+i*90,ex=x+Math.cos(aim)*R*ease,ey=y+Math.sin(aim)*R*ease;
     for(const [wd,sat,li,al] of [[22,100,50,.1],[8,100,55,.45],[2,100,light?45:90,1]]){
@@ -933,6 +933,10 @@ function paint(){
   const n0=view,back=el("button",{className:"round",textContent:"‹",onclick:()=>go(null)},head);back.setAttribute("aria-label","Back to playlists");
   el("h2",{textContent:view},head);
   const play=el("button",{className:"round",textContent:"▶",onclick:()=>playAll(view)},head);play.setAttribute("aria-label","Play playlist");
+  const mix=el("button",{className:"round",onclick:()=>{const l=[...S.lists[n0]];if(l.length<2)return say("Add more songs to shuffle");
+    for(let i=l.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[l[i],l[j]]=[l[j],l[i]]}
+    S.lists[n0]=l;done();start(l[0],n0);say("Playlist shuffled")}},head);mix.setAttribute("aria-label","Randomise playlist");
+  mix.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" style="width:18px;height:18px"><path d="M3 6h4l8 10h3v-3l4 4-4 4v-3h-4L6 8H3zM3 16h3l2-2 1.5 2L7 18H3zM12 10l2-4h4V3l4 4-4 4V8h-3l-2 3z"/></svg>';
   el("button",{textContent:"Select",onclick:()=>selectSongs(n0)},head);
   dots(head,"Playlist options",()=>options(view));
   const ul=el("ul",{},page),n=view;S.fav=S.fav||{};
@@ -1075,11 +1079,11 @@ function loop(t){
   for(const p of puffs){p.x+=p.vx;p.y+=p.vy;p.vy*=.99;p.r+=.9;x.globalAlpha=p.life*.3;x.drawImage(puff,p.x-p.r,p.y-p.r,p.r*2,p.r*2)}
   x.globalAlpha=1;x.globalCompositeOperation="lighter";
   // lasers: traced ray by ray, bouncing off whatever they hit
-  for(let i=0;i<6;i++){
-    let px=i%2?W-2:2,py=H*[.12,.5,.82][i>>1],skip=null;
+  for(let i=0;i<3;i++){
+    let px=i%2?W-2:2,py=H*[.12,.5,.82][i],skip=null;
     const tx=finger?finger[0]+Math.cos(i+clock*3)*30:W*(.5+.5*Math.sin(clock*.9+i*2.1)),ty=finger?finger[1]+Math.sin(i+clock*3)*30:H*(.5+.4*Math.sin(clock*.6+i*1.3));
     const n=Math.hypot(tx-px,ty-py)||1;let dx=(tx-px)/n||1e-4,dy=(ty-py)/n||1e-4,power=.35+lvl*.65;
-    const col=`hsl(${(hue+i*60)%360} 100% 60%)`;
+    const col=`hsl(${(hue+i*120)%360} 100% 60%)`;
     for(let k=0;k<4;k++){const h=cast(px,py,dx,dy,skip),ex=px+dx*h.d,ey=py+dy*h.d;
       for(const [wd,al] of [[14+lvl*26,.1],[5+lvl*6,.35],[1.5,.9]]){x.strokeStyle=al>.8?"#fff":col;x.globalAlpha=al*power;x.lineWidth=wd;x.beginPath();x.moveTo(px,py);x.lineTo(ex,ey);x.stroke()}
       x.globalAlpha=power;glow(x,ex,ey,14+lvl*30,col);
@@ -1118,6 +1122,25 @@ const tick=()=>{requestAnimationFrame(tick);
   lv+=(v-lv)*(v>lv?.18:.07);b.classList.toggle("lit",!!on||lv>.02);
   b.style.setProperty("--lv",lv.toFixed(3));b.style.setProperty("--lh",Math.round((190+lv*220)%360))};
 tick();
+})();
+</script>
+<script>
+// remember the last song and position, and carry on from there
+(()=>{
+let want=null,saved=0,ready=false;
+const keep=()=>{if(!now||want!=null||audio.currentTime<1)return;S.last={id:now,list:playing,t:audio.currentTime};saveS()};
+const seek=()=>{if(want==null||!audio.duration)return;if(want<audio.duration-3&&Math.abs(audio.currentTime-want)>2)audio.currentTime=want;want=null};
+const old=start;
+start=(id,list)=>{
+  // tapping the song that is already loaded resumes it
+  if(id==now&&audio.src&&!audio.ended){playing=list;setupAudio();audio.play();render();return}
+  want=null;old(id,list);S.last={id,list,t:0};saveS()};
+const w=setInterval(()=>{if(!$("themes").querySelector("button"))return;
+  if(!ready){ready=true;if(S.last&&tracks[S.last.id]&&S.last.t>1){want=S.last.t;render()}}clearInterval(w)},150);
+["loadedmetadata","playing"].forEach(n=>audio.addEventListener(n,seek));
+audio.addEventListener("timeupdate",()=>{if(!audio.paused&&Date.now()-saved>2000){saved=Date.now();keep()}});
+["pause","seeked"].forEach(n=>audio.addEventListener(n,keep));
+addEventListener("pagehide",keep);document.addEventListener("visibilitychange",()=>{if(document.hidden)keep()});
 })();
 </script>
 </body></html>
