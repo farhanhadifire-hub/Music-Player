@@ -373,7 +373,7 @@ render=()=>{draw();S.fav=S.fav||{};
 function restore(){
   const l=S.last;if(restored||!l||now||!tracks[l.id])return;restored=true;
   now=l.id;playing=l.list;audio.src=url=URL.createObjectURL(tracks[now].file);
-  const rid=l.id,rt0=l.t||0;audio.addEventListener("loadedmetadata",()=>{if(now==rid)audio.currentTime=rt0},{once:true});
+  const rid=l.id,rt0=l.t||0;audio.addEventListener("loadedmetadata",()=>{if(now==rid&&rt0<audio.duration-3)audio.currentTime=rt0},{once:true});
   const [a,t]=parts(tracks[now].name);$("now").textContent=t;$("artist").textContent=a;$("open").textContent=t+" · "+a;
   document.querySelector("#mini .art").textContent=$("bigart").textContent=t[0];
   setSpeed(S.speed||1);render();showLyrics()}
@@ -1474,7 +1474,7 @@ addEventListener("touchstart",e=>{fingers=Math.max(fingers,e.touches.length);if(
 addEventListener("touchend",e=>{if(e.touches.length)return;const n=fingers;fingers=0;
   if(n>1){if(Date.now()-when<400)run(n>2?"three":"two");return}
   if(!from)return;const x=e.changedTouches[0].clientX-from[0],y=e.changedTouches[0].clientY-from[1];from=null;
-  if(Math.abs(x)>60&&Math.abs(x)>Math.abs(y))run(x<0?"left":"right");else if(y<-60)run("up")});
+  if(Math.abs(x)>110&&Math.abs(x)>Math.abs(y)*2&&Date.now()-when<700)run(x<0?"left":"right");else if(y<-60)run("up")});
 addEventListener("devicemotion",e=>{const a=e.acceleration;if(a&&Math.hypot(a.x,a.y,a.z)>18&&Date.now()-shook>1500){shook=Date.now();run("shake")}});
 const wait=setInterval(()=>{if(!$("themes").querySelector("button"))return;clearInterval(wait);apply();menu()},220);
 })();
@@ -1489,6 +1489,11 @@ html body nav button{padding-inline:8px}
 <script>
 // ---- PATCH NOTES: add each new update to the TOP of this list ----
 const PATCHES=[
+["v1.02",{
+"Games":["Wave Flight: fly through your songs' sound waves","Games won ranking with friends"],
+"Friends":["Animated weekly review on the Stats tab, ranked against friends"],
+"Ambient music":["Quiet music after the intro and when the app is idle. Turn it off under Audio"],
+"Fixes":["Resuming near the end of a song no longer jumps to the next one","Brushing the progress bar while scrolling is less likely to move the song","Swiping the record to skip now needs a longer, deliberate swipe"]}],
 ["v1.01",{
 "Settings":["Reorganised into Account, Visuals, Audio and Gestures pages","Clearer, more professional wording"],
 "Friends":["Your friend code is now shown on screen"],
@@ -1523,13 +1528,13 @@ let open=null,note="",accounts={};
 const text=(v,n)=>String(v??"").slice(0,n);
 const card=s=>({id:s.aid,name:(s.acc&&s.acc.name)||"Unnamed",
   lists:Object.entries(s.lists||{}).filter(([n])=>n!="My songs").map(([n,ids])=>[n,ids.filter(i=>tracks[i]).map(i=>tracks[i].name)]),
-  liked:Object.keys(s.fav||{}).filter(i=>s.fav[i]&&tracks[i]).map(i=>tracks[i].name)});
+  liked:Object.keys(s.fav||{}).filter(i=>s.fav[i]&&tracks[i]).map(i=>tracks[i].name),wk:weekOf(s),wins:s.wins||0});
 const pack=o=>{let b="";new TextEncoder().encode(JSON.stringify(o)).forEach(c=>b+=String.fromCharCode(c));return "CWF1."+btoa(b)};
 const unpack=c=>{c=c.replace(/\s/g,"");if(!c.startsWith("CWF1."))throw 0;
   const o=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(c.slice(5)),x=>x.charCodeAt(0))));
   if(!o.id||!Array.isArray(o.lists)||!Array.isArray(o.liked))throw 0;
   const songs=a=>a.slice(0,2000).map(x=>text(x,200));
-  return{id:text(o.id,40),name:text(o.name,20)||"Unnamed",lists:o.lists.slice(0,200).map(([n,s])=>[text(n,40),songs(s)]),liked:songs(o.liked)}};
+  return{id:text(o.id,40),name:text(o.name,20)||"Unnamed",lists:o.lists.slice(0,200).map(([n,s])=>[text(n,40),songs(s)]),liked:songs(o.liked),wins:+o.wins||0,wk:o.wk&&{s:+o.wk.s||0,p:+o.wk.p||0,w:+o.wk.w||0,at:+o.wk.at||0}}};
 const myId=()=>{if(!S.aid){S.aid=Date.now().toString(36)+Math.random().toString(36).slice(2,6);saveS()}return S.aid};
 const friends=()=>S.friends||(S.friends=[]);
 const info=f=>f.local?(accounts[f.id]?card(accounts[f.id]):null):f;
@@ -1609,6 +1614,153 @@ new MutationObserver(keep).observe(stats,{childList:true});keep();
 const draw=render;render=()=>{draw();if($("now").textContent!="Nothing playing"&&(!now||!tracks[now])){
   audio.pause();now=null;audio.removeAttribute("src");$("now").textContent=$("open").textContent="Nothing playing";$("artist").textContent="";
   $("bigart").textContent=document.querySelector("#mini .art").textContent="♪";showLyrics()}};
+})();
+</script>
+<style>
+html body nav button{padding-inline:6px}
+#game,#week{position:fixed;inset:0;z-index:50;background:#05060a;color:#fff;overflow:auto}
+#game canvas{width:100%;height:100%;display:block;touch-action:none}
+#game>button{position:absolute;right:12px;top:calc(12px + env(safe-area-inset-top))}
+#week{padding:calc(16px + env(safe-area-inset-top)) 20px 30px}#week>div{max-width:440px;margin:auto}
+#week section{margin:22px 0;animation:up .6s both}
+.rank{font-size:44px;font-weight:700;display:inline-block;animation:pop .7s both}
+.bar{height:10px;border-radius:9px;background:linear-gradient(90deg,#7cc7ff,#c48cff);transform-origin:left;animation:grow 1s both}
+@keyframes up{from{opacity:0;transform:translateY(30px)}}@keyframes pop{from{opacity:0;transform:scale(.2)}}@keyframes grow{from{transform:scaleX(0)}}
+</style>
+<script>
+(()=>{
+const el=(tag,props,parent)=>{const e=Object.assign(document.createElement(tag),props);parent&&parent.append(e);return e};
+const main=document.querySelector("main"),nav=document.querySelector("nav");
+const key=d=>d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate();
+const today=()=>{const d=S.daily||(S.daily={}),k=key(new Date());return d[k]||(d[k]={s:0,p:0,w:0})};
+window.weekOf=s=>{const t={s:0,p:0,w:0,at:Date.now()},d=new Date();for(let i=0;i<7;i++,d.setDate(d.getDate()-1)){const x=(s.daily||{})[key(d)];if(x){t.s+=x.s;t.p+=x.p;t.w+=x.w}}return t};
+let last=null,counted=null;
+["seeking","emptied","play"].forEach(n=>audio.addEventListener(n,()=>last=null));
+audio.addEventListener("timeupdate",()=>{const c=audio.currentTime,d=last==null?0:(c-last)/(audio.playbackRate||1);last=c;if(d>0&&d<5)today().s+=d});
+audio.addEventListener("play",()=>{if(counted!=now){counted=now;today().p++;saveS()}});
+audio.addEventListener("ended",()=>counted=null);
+
+// seeking only when the slider is released, so a brush while scrolling doesn't jump the song
+const seek=$("seek");let drag=false;
+seek.oninput=()=>drag=true;
+seek.onchange=()=>{drag=false;if(audio.duration)audio.currentTime=Math.min(seek.value/100*audio.duration,audio.duration-1)};
+seek.addEventListener("pointercancel",()=>drag=false);
+const tu=audio.ontimeupdate;audio.ontimeupdate=e=>{const v=seek.value;tu(e);if(drag)seek.value=v};
+
+// ---- weekly review
+const mins=s=>Math.round(s/60)+" min";
+async function review(){
+  const accounts=db?await req(store("state").get("accounts"))||{}:{};
+  const people=[{name:"You",me:1,w:weekOf(S)}];let old=0;
+  for(const f of S.friends||[]){const w=f.local?accounts[f.id]&&weekOf(accounts[f.id]):f.wk;
+    if(w&&Date.now()-w.at<6048e5)people.push({name:f.local?accounts[f.id].acc?.name||f.name:f.name,w});else old++}
+  const o=el("div",{id:"week"},document.body),box=el("div",{},o);
+  ["touchstart","touchend","mousedown","mouseup"].forEach(n=>o.addEventListener(n,e=>e.stopPropagation()));
+  el("button",{textContent:"Close",onclick:()=>o.remove()},box);el("h2",{textContent:"Your week"},box);
+  [["Listening time","s",mins],["Songs played","p",v=>v],["Games won","w",v=>v]].forEach(([title,k,show],i)=>{
+    const sec=el("section",{},box),list=[...people].sort((a,b)=>b.w[k]-a.w[k]),mine=people[0].w[k],place=1+list.filter(x=>x.w[k]>mine).length,top=Math.max(1,list[0].w[k]);
+    sec.style.animationDelay=i*.7+"s";el("h3",{textContent:title},sec);
+    const r=el("span",{className:"rank",textContent:"#"+place},sec);r.style.animationDelay=i*.7+.4+"s";el("small",{textContent:people.length>1?"of "+people.length:"Add friends to compare"},sec);
+    list.forEach((x,n)=>{el("div",{textContent:x.name+": "+show(x.w[k])},sec);const b=el("div",{className:"bar"},sec);b.style.width=Math.max(2,x.w[k]/top*100)+"%";b.style.animationDelay=i*.7+.5+n*.15+"s"})});
+  if(old)el("small",{textContent:old+(old==1?" friend is":" friends are")+" left out. Ask for a new friend code to include them."},box);
+}
+const stats=$("v-stats"),weekB=el("button",{textContent:"▶ Watch your weekly review",onclick:review});
+const keep=()=>{if(weekB.parentElement!=stats)stats.prepend(weekB)};new MutationObserver(keep).observe(stats,{childList:true});keep();
+
+// ---- game
+const page=el("div",{id:"v-games",hidden:true},main),tab=el("button",{textContent:"Games"});tab.setAttribute("aria-pressed","false");
+nav.insertBefore(tab,[...nav.children].find(b=>b.textContent=="Friends"));
+const tabs=[...nav.children].filter(b=>b!=tab);
+tabs.forEach(b=>b.addEventListener("click",()=>{page.hidden=true;tab.setAttribute("aria-pressed","false")}));
+tab.onclick=()=>{[...main.children].forEach(c=>c.hidden=c!=page);tabs.forEach(b=>b.setAttribute("aria-pressed","false"));tab.setAttribute("aria-pressed","true");scrollTo(0,0);menu()};
+let list="My songs";
+async function menu(){
+  const accounts=db?await req(store("state").get("accounts"))||{}:{};
+  page.textContent="";el("h2",{textContent:"Wave Flight"},page);
+  el("p",{textContent:"Tap to flap through the sound waves. Survive until the song ends to win."},page);
+  const pick=el("select",{},page);pick.setAttribute("aria-label","Playlist to play");Object.keys(S.lists).forEach(n=>pick.add(new Option(n,n,false,n==list)));
+  pick.onchange=()=>{list=pick.value;menu()};
+  const u=el("ul",{},page),ids=(S.lists[list]||S.lists["My songs"]).filter(i=>tracks[i]);
+  if(!ids.length)el("li",{textContent:"Add songs to this playlist to play."},u);
+  ids.forEach(id=>{const li=el("li",{},u),b=el("button",{className:"t",textContent:parts(tracks[id].name)[1],onclick:()=>play(id)},li);el("small",{textContent:"Best: "+((S.best||{})[id]||0)+"%"},b)});
+  el("h3",{textContent:"Games won"},page);
+  const rows=[["You",S.wins||0],...(S.friends||[]).map(f=>f.local?[accounts[f.id]?.acc?.name||f.name,accounts[f.id]?.wins||0]:[f.name,f.wins||0])].sort((a,b)=>b[1]-a[1]);
+  const o=el("ol",{},page);rows.forEach(([n,w])=>el("li",{textContent:n+": "+w},o));
+}
+async function play(id){
+  audio.pause();window.ambientStop?.();window.gaming=true;
+  const o=el("div",{id:"game"},document.body),c=el("canvas",{},o),g=c.getContext("2d"),AC=window.AudioContext||window.webkitAudioContext,ac=new AC();ac.resume();
+  let raf,src,dead=false;
+  const quit=()=>{if(dead)return;dead=true;cancelAnimationFrame(raf);try{src?.stop()}catch(e){}ac.close();o.remove();window.gaming=false;removeEventListener("keydown",keys,true);document.removeEventListener("visibilitychange",hide);menu()};
+  const exit=el("button",{textContent:"Exit",onclick:quit},o);
+  ["touchstart","touchend","mousedown","mouseup","pointerdown","pointermove"].forEach(n=>o.addEventListener(n,e=>e.stopPropagation()));
+  let flap=()=>{};
+  const keys=e=>{e.stopImmediatePropagation();if(e.key=="Escape")return quit();if(e.key==" "||e.key=="ArrowUp"){e.preventDefault();ac.resume();flap()}};
+  const hide=()=>{if(document.hidden)ac.suspend()};
+  addEventListener("keydown",keys,true);document.addEventListener("visibilitychange",hide);
+  const W=c.width=Math.min(innerWidth,600),H=c.height=innerHeight;c.style.maxWidth="600px";c.style.margin="auto";
+  const say=(a,b="")=>{g.fillStyle="#fff";g.textAlign="center";g.font="bold 22px sans-serif";g.fillText(a,W/2,H*.4);g.font="14px sans-serif";g.fillText(b,W/2,H*.4+28)};
+  say("Reading the song…");
+  let buf;try{buf=await ac.decodeAudioData(await tracks[id].file.arrayBuffer())}catch(e){g.clearRect(0,0,W,H);return say("This song can't be played here.","Press Exit and pick another.")}
+  if(dead)return;
+  // loudness of the song in 50 ms steps, scaled 0 to 1
+  const data=buf.getChannelData(0),n=Math.floor(buf.sampleRate*.05),env=[];
+  for(let i=0;i<data.length;i+=n){let s=0;const end=Math.min(i+n,data.length);for(let j=i;j<end;j+=4)s+=data[j]*data[j];env.push(Math.sqrt(s*4/(end-i)))}
+  const top=[...env].sort((a,b)=>a-b)[Math.floor(env.length*.95)]||1;env.forEach((v,i)=>env[i]=Math.min(1,v/top));
+  const at=t=>{const i=Math.max(0,Math.floor(t*20)),a=env.slice(i,i+8);return a.reduce((x,y)=>x+y,0)/(a.length||1)};
+  // sudden quiet to loud changes make the poles closer and the gaps tighter
+  const poles=[];for(let t=3;t<buf.duration-.5;){const hard=Math.min(1,Math.abs(at(t)-at(t-1))*2.5),gap=H*(.36-.1*hard);
+    poles.push({t,gap,floor:H*.08+at(t)*(H*.84-gap)*.65});t+=2.1-.8*hard}
+  const speed=140,bx=W*.25;let y,v,t0=null,state="ready";
+  const reset=()=>{y=H*.45;v=0;state="ready";draw(0);say("Tap to start",parts(tracks[id].name)[1])};
+  const end=(won,t)=>{state=won?"won":"lost";try{src.stop()}catch(e){}
+    const pct=won?100:Math.floor(t/buf.duration*100);S.best=S.best||{};S.best[id]=Math.max(S.best[id]||0,pct);
+    if(won){S.wins=(S.wins||0)+1;today().w++}saveS();say(won?"You won!":"You reached "+pct+"%","Tap to play again")};
+  function draw(t){
+    g.clearRect(0,0,W,H);
+    for(const p of poles){const x=bx+(p.t-t)*speed;if(x<-40||x>W+40)continue;
+      for(let k=0;k<4;k++){const w=Math.sin(k*2+p.t*9+t*8)*7;g.fillStyle=`hsl(${190+k*30} 90% 62%)`;
+        g.fillRect(x-18+k*10,H-p.floor+Math.abs(w),6,p.floor);g.fillRect(x-18+k*10,0,6,H-p.floor-p.gap-Math.abs(w))}}
+    g.fillStyle="#ffd84d";g.beginPath();g.arc(bx,y,12,0,7);g.fill();g.fillStyle="#000";g.fillRect(bx+3,y-6,4,4);g.fillStyle="#ff8a3c";g.fillRect(bx+10,y-1,8,5);
+    g.fillStyle="#fff";g.textAlign="left";g.font="14px sans-serif";g.fillText(Math.min(100,Math.floor(t/buf.duration*100))+"%",12,30)}
+  let prev;
+  const loop=ms=>{if(state!="run")return;raf=requestAnimationFrame(loop);const dt=Math.min(.033,(ms-(prev||ms))/1000);prev=ms;if(ac.state!="running")return;
+    const t=ac.currentTime-t0;v+=900*dt;y+=v*dt;draw(t);
+    if(t>=buf.duration)return end(true,t);
+    const hit=y>H-10||y<10||poles.some(p=>Math.abs(bx-(bx+(p.t-t)*speed)-0)<28&&(y+9>H-p.floor||y-9<H-p.floor-p.gap));
+    if(hit)end(false,t)};
+  flap=()=>{if(state=="run"){v=-300;return}if(state=="won"||state=="lost")return reset();
+    state="run";src=ac.createBufferSource();src.buffer=buf;src.connect(ac.destination);src.start();t0=ac.currentTime;prev=null;v=-300;raf=requestAnimationFrame(loop)};
+  c.addEventListener("pointerdown",e=>{e.preventDefault();ac.resume();flap()});
+  reset();
+}
+
+// ---- quiet ambient music
+const amb=new Audio(),LOUD=.07;let actx,gain,url,mode=null,intro=true,active=Date.now(),stopping;
+const on=()=>S.amb!==false;
+const ramp=(v,s)=>{if(gain){gain.gain.cancelScheduledValues(actx.currentTime);gain.gain.setValueAtTime(gain.gain.value,actx.currentTime);gain.gain.linearRampToValueAtTime(v,actx.currentTime+s)}};
+function begin(m){
+  const ids=Object.keys(tracks);if(!on()||!ids.length||!audio.paused||window.gaming||document.hidden)return;
+  if(!actx){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;actx=new AC();gain=actx.createGain();gain.gain.value=0;actx.createMediaElementSource(amb).connect(gain);gain.connect(actx.destination)}
+  clearTimeout(stopping);mode=m;actx.resume();if(url)URL.revokeObjectURL(url);amb.src=url=URL.createObjectURL(tracks[ids[Math.floor(Math.random()*ids.length)]].file);
+  amb.play().then(()=>{if(mode)ramp(LOUD,3)}).catch(()=>mode=null);
+}
+function stop(s=1.5){if(!mode)return;mode=null;ramp(0,s);clearTimeout(stopping);stopping=setTimeout(()=>amb.pause(),s*1000+50)}
+window.ambientStop=()=>{intro=false;stop(.3)};
+window.ambientState=()=>mode;
+amb.onended=()=>{const m=mode;mode=null;if(m)begin(m)};
+audio.addEventListener("play",()=>{intro=false;stop()});
+const chosen=e=>e.target.closest?.("li .t,.card,#pl .plain,#mplay,#play,#start");
+addEventListener("click",e=>{if(chosen(e)){intro=false;stop()}else if(intro&&(!mode||actx?.state!="running"))begin("intro")},true);
+const move=()=>{active=Date.now();if(mode=="idle")stop()};
+["pointerdown","pointermove","keydown","touchstart","wheel","scroll"].forEach(n=>addEventListener(n,move,{capture:true,passive:true}));
+addEventListener("devicemotion",e=>{const a=e.acceleration;if(a&&Math.hypot(a.x,a.y,a.z)>1.2)move()});
+document.addEventListener("visibilitychange",()=>{if(document.hidden)stop(.1);active=Date.now()});
+setTimeout(()=>{if(intro)begin("intro")},3400);
+setInterval(()=>{if(!mode&&Date.now()-active>(window.IDLE||60000))begin("idle")},1000);
+const l=el("label",{className:"opt"},$("v-snd").parentElement),box=el("input",{type:"checkbox"},l);el("span",{textContent:"Quiet ambient music"},l);
+box.onchange=()=>{S.amb=box.checked;saveS();if(!box.checked)stop(.3)};
+nav.addEventListener("click",()=>box.checked=on());
 })();
 </script>
 </body></html>
