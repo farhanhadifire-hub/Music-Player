@@ -371,4 +371,106 @@ addEventListener("keydown",e=>{
 if((S.lists[S.cur]||[]).every(id=>tracks[id]))render();
 })();
 </script>
+<style>
+#stage,#rt{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+#stage{z-index:15;mix-blend-mode:screen}#rt{z-index:-1;opacity:.85}
+.chrome #full{background:transparent}.chrome.fullopen main,.chrome.fullopen footer{visibility:hidden}
+.glow #cover,.glow #bigart,.glow .big{filter:drop-shadow(0 0 calc(var(--p,0)*40px) hsl(var(--h,200) 100% 65%))}
+</style>
+<canvas id="rt" hidden></canvas><canvas id="stage"></canvas>
+<script>
+(()=>{
+const el=(tag,props,parent)=>{const e=Object.assign(document.createElement(tag),props);parent&&parent.append(e);return e};
+const root=document.documentElement,body=document.body,c=$("stage"),g=c.getContext("2d"),fx=$("fxon");
+$("fx").hidden=true;fx.parentElement.lastChild.textContent=" Concert lights (flashing)";
+el("p",{innerHTML:"<small>Flashing lights can trigger seizures in people with photosensitive epilepsy. Turn them off with this box or the Lights button.</small>"},$("v-set"));
+
+const tools=el("div",{className:"row"});$("seek").before(tools);
+const lightB=el("button",{},tools),boostB=el("button",{textContent:"Bass boost"},tools);
+const sync=()=>{lightB.textContent=fx.checked?"Lights: on":"Lights: off";lightB.setAttribute("aria-pressed",fx.checked);if(!fx.checked)g.clearRect(0,0,c.width,c.height)};
+lightB.onclick=()=>{fx.checked=!fx.checked;sync()};fx.onchange=sync;sync();
+
+let boost,on=false;
+const setBoost=()=>{if(boost){boost.gain.value=on?11:0}boostB.setAttribute("aria-pressed",on)};
+const setup=setupAudio;
+setupAudio=()=>{setup();if(!an||boost)return;boost=ctx.createBiquadFilter();boost.type="lowshelf";boost.frequency.value=110;
+  const comp=ctx.createDynamicsCompressor();an.disconnect();an.connect(boost);boost.connect(comp);comp.connect(ctx.destination);setBoost()};
+boostB.onclick=()=>{on=!on;setBoost()};setBoost();
+
+const AUTO=["Top 25","Recently played"],all=()=>Object.keys(tracks);
+const charts=()=>{const p=S.plays||{};
+  S.lists["Top 25"]=all().filter(i=>p[i]).sort((a,b)=>p[b]-p[a]).slice(0,25);
+  S.lists["Recently played"]=(S.recent||[]).filter(i=>tracks[i]).slice(0,25)};
+const open=n=>{charts();S.cur=n;saveS();render();tabs[0].click()};
+const lib=el("div",{className:"row"},$("v-lib"));
+const shuffled=()=>{const a=all();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const need=()=>all().length||($("msg2").textContent="Add some songs first.",0);
+AUTO.forEach(n=>el("button",{textContent:n,onclick:()=>open(n)},lib));
+el("button",{textContent:"Random mix",onclick:()=>{if(!need())return;S.lists["Random mix"]=shuffled().slice(0,25);open("Random mix");start(S.lists[S.cur][0],S.cur)}},lib);
+el("button",{textContent:"Surprise me",onclick:()=>{if(!need())return;const id=shuffled()[0],names=Object.keys(themes);
+  pickTheme(names[Math.floor(Math.random()*names.length)]);S.lists["Random mix"]=shuffled();start(id,"Random mix")}},lib);
+document.addEventListener("change",e=>{if(e.target.id=="files"&&AUTO.includes(S.cur))S.cur=Object.keys(S.lists).find(n=>!AUTO.includes(n))},true);
+let last="";
+audio.addEventListener("play",()=>{if(last==now)return;last=now;S.recent=[now,...(S.recent||[]).filter(i=>i!=now)].slice(0,50);charts();saveS();if(AUTO.includes(S.cur))render()});
+
+// stage lights; full flashes are limited to under 3 per second
+let beat=0,flash=0,avg=0,hue=200,bass=0;
+const size=()=>{c.width=innerWidth;c.height=innerHeight};size();addEventListener("resize",size);
+frame=t=>{
+  if(!an)return;
+  const f=new Uint8Array(an.frequencyBinCount),w=new Float32Array(an.fftSize);an.getByteFrequencyData(f);an.getFloatTimeDomainData(w);
+  const db=Math.max(-60,20*Math.log10(Math.sqrt(w.reduce((a,v)=>a+v*v,0)/w.length)||1e-3));
+  $("meter").value=db;$("db").textContent="Level: "+Math.round(db)+" dB";
+  bass=f.slice(1,9).reduce((a,v)=>a+v,0)/8/255;
+  if(db>+$("trig").value&&bass>.4&&bass>avg*1.12&&t-beat>400){beat=t;flash=1;hue=45+(hue+67)%270}
+  avg=avg*.95+bass*.05;flash*=.9;
+  const W=c.width,H=c.height;g.clearRect(0,0,W,H);
+  const lit=fx.checked;body.classList.toggle("glow",lit);root.style.setProperty("--p",lit?flash:0);root.style.setProperty("--h",hue);
+  if(lit){
+    g.globalCompositeOperation="lighter";
+    for(let i=0;i<6;i++){const x=W*i/5,a=Math.sin(t/(700+i*130)+i*2)*.7,h=hue+i*40,len=H*1.2;
+      const gr=g.createLinearGradient(x,0,x+Math.sin(a)*len,len);gr.addColorStop(0,`hsla(${h},100%,65%,${.25+bass*.3})`);gr.addColorStop(1,"transparent");
+      g.fillStyle=gr;g.beginPath();g.moveTo(x,-10);g.lineTo(x+Math.sin(a-.09)*len,len);g.lineTo(x+Math.sin(a+.09)*len,len);g.fill();
+      g.strokeStyle=`hsla(${h+180},100%,60%,${flash*.7})`;g.lineWidth=2;g.beginPath();g.moveTo(i%2?W:0,H);g.lineTo(W/2+Math.sin(t/500+i)*W/2,0);g.stroke()}
+    for(let i=0;i<40;i++){const v=f[2+i*3]/255;g.fillStyle=`hsla(${hue+i*5},100%,60%,.55)`;g.fillRect(i*W/40,H-v*H*.18,W/40-2,v*H*.18)}
+    g.fillStyle=`hsla(${hue},100%,65%,${flash*.28})`;g.fillRect(0,0,W,H);
+    g.globalCompositeOperation="source-over";
+  }
+  raf=requestAnimationFrame(frame);
+};
+audio.addEventListener("pause",()=>{g.clearRect(0,0,c.width,c.height);flash=bass=0;body.classList.remove("glow")});
+
+// Chrome theme: ray traced mirror balls lit by the stage lights
+const rt=$("rt"),gl=rt.getContext("webgl");
+if(gl){
+  const sh=(type,src)=>{const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(s));return s};
+  const pr=gl.createProgram();
+  gl.attachShader(pr,sh(gl.VERTEX_SHADER,"attribute vec2 p;void main(){gl_Position=vec4(p,0,1);}"));
+  gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,`precision mediump float;uniform vec2 r;uniform float t,f,b,h;
+vec3 hue(float x){return .5+.5*cos(6.283*(x+vec3(0.,.67,.33)));}
+vec3 sky(vec3 d){vec3 c=vec3(.03)+.12*max(d.y,0.);for(int i=0;i<4;i++){float k=float(i),a=t*.4+k*1.57;
+vec3 l=normalize(vec3(sin(a),.5+.4*sin(t*.7+k),cos(a)));c+=hue(h+k*.23)*(pow(max(dot(d,l),0.),30.)*(.7+f*1.6)+pow(max(dot(d,l),0.),4.)*.12);}return c;}
+void main(){vec2 u=(2.*gl_FragCoord.xy-r)/min(r.x,r.y);vec3 o=vec3(0,0,4),d=normalize(vec3(u,-2.2)),col=vec3(0);float w=1.;
+for(int n=0;n<3;n++){float best=1e3;vec3 nor=vec3(0);
+for(int i=0;i<4;i++){float k=float(i);vec3 s=vec3(sin(t*.3+k*1.7)*1.1,cos(t*.23+k*2.4)*1.6,sin(k*3.+t*.2)*.6);
+vec3 q=o-s;float rad=.55+b*.15,x=dot(q,d),y=x*x-dot(q,q)+rad*rad;if(y>0.){float z=-x-sqrt(y);if(z>.01&&z<best){best=z;nor=normalize(q+d*z);}}}
+if(d.y<0.){float z=(-2.4-o.y)/d.y;if(z>.01&&z<best){vec3 p=o+d*z;float ch=mod(floor(p.x*1.5)+floor(p.z*1.5),2.);best=z;nor=vec3(0,1,0);col+=w*ch*.06*hue(h)*(1.+f*2.);}}
+if(best>999.){col+=w*sky(d);break;}o+=d*best+nor*.002;d=reflect(d,nor);w*=.82;}
+gl_FragColor=vec4(col,1);}`));
+  gl.linkProgram(pr);gl.useProgram(pr);
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+  const U=n=>gl.getUniformLocation(pr,n),ur=U("r"),ut=U("t"),uf=U("f"),ub=U("b"),uh=U("h");
+  let prev=0,time=0;
+  const draw=t=>{requestAnimationFrame(draw);
+    const chrome=S.theme=="Chrome";rt.hidden=!chrome;body.classList.toggle("chrome",chrome);body.classList.toggle("fullopen",!$("full").hidden);
+    if(!chrome||t-prev<33)return;
+    if(!calm.matches)time+=Math.min(t-prev,100)/1000;prev=t;
+    const W=Math.round(innerWidth*.6),H=Math.round(innerHeight*.6);if(rt.width!=W||rt.height!=H){rt.width=W;rt.height=H;gl.viewport(0,0,W,H)}
+    const lit=fx.checked;gl.uniform2f(ur,W,H);gl.uniform1f(ut,time);gl.uniform1f(uf,lit?flash:0);gl.uniform1f(ub,lit?bass:0);gl.uniform1f(uh,hue/360);
+    gl.drawArrays(gl.TRIANGLES,0,3)};
+  requestAnimationFrame(draw);
+}
+})();
+</script>
 </body></html>
