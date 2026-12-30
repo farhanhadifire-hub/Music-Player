@@ -109,7 +109,7 @@ textarea{width:100%;height:120px;background:#000a;color:#fff;border:1px solid #f
 <div id="v-eq" hidden><h2>Equalizer</h2><div class="row"><select id="preset" aria-label="Preset"></select></div><div class="eq" id="eq"></div></div>
 <div id="v-set" hidden><h2>Settings</h2><p>Theme</p><div class="themes" id="themes"></div>
 <p><label><input type="checkbox" id="fxon" checked> Beat colours and drops (flashing light)</label></p>
-<label>Drop trigger level: <span id="trigv">-30 dB</span><input type="range" id="trig" min="-50" max="-10" value="-30"></label>
+<label>Beat detection threshold: <span id="trigv">-30 dB</span><input type="range" id="trig" min="-50" max="-10" value="-30"></label>
 <p><small>Swipe the player left or right to skip and down to close. Swipe the mini player up to open it. Swipe other screens to change tabs.</small></p></div>
 </main>
 <footer>
@@ -202,7 +202,7 @@ function start(id,list){
 }
 function step(d){
   const l=S.lists[playing]||S.lists[S.cur];if(!l.length)return;
-  let i=l.indexOf(now)+d;
+  let i=l.indexOf(now);i=i<0?0:i+d;
   if(shuf&&l.length>1)do i=Math.floor(Math.random()*l.length);while(l[i]==now);
   start(l[(i+l.length)%l.length],S.lists[playing]?playing:S.cur);
 }
@@ -302,7 +302,7 @@ audio.addEventListener("timeupdate",()=>{
   if(p[i]){p[i].className="cur";$("lyrics").scrollTo({top:p[i].offsetTop-70,behavior:"smooth"})}
 });
 $("addly").onclick=()=>{if(!now)return;$("edit").hidden=!$("edit").hidden;$("lytext").value=tracks[now].lyrics||""};
-$("lysave").onclick=async()=>{const t=tracks[now];t.lyrics=$("lytext").value;await save("tracks",t);showLyrics()};
+$("lysave").onclick=async()=>{const t=tracks[now];if(!t)return;t.lyrics=$("lytext").value;await save("tracks",t);showLyrics()};
 
 $("fxon").checked=!calm.matches;
 $("trig").oninput=e=>$("trigv").textContent=e.target.value+" dB";
@@ -378,10 +378,10 @@ function restore(){
   document.querySelector("#mini .art").textContent=$("bigart").textContent=t[0];
   setSpeed(S.speed||1);render();showLyrics()}
 const go=step;
-step=d=>{if(d==1&&queue.length)start(queue.shift(),playing||S.cur);else go(d)};
+step=d=>{if(d==1&&queue.length){let id;while(queue.length&&!tracks[id=queue.shift()]);tracks[id]?start(id,playing||S.cur):go(d)}};
 const row=el("label",{textContent:"Speed "});$("vol").parentElement.before(row);
 const speed=el("select",{},row);[0.75,1,1.25,1.5,2].forEach(v=>speed.add(new Option(v+"×",v)));
-function setSpeed(v){audio.defaultPlaybackRate=audio.playbackRate=+v;speed.value=v}
+function setSpeed(v){audio.defaultPlaybackRate=audio.playbackRate=+v;if(![...speed.options].some(o=>o.value==v))speed.add(new Option(v+"×",v));speed.value=v}
 speed.onchange=()=>{setSpeed(S.speed=+speed.value);saveS()};setSpeed(1);
 const remember=()=>{if(now){S.last={id:now,list:playing,t:audio.currentTime};saveS()}};
 audio.addEventListener("pause",remember);
@@ -405,7 +405,7 @@ if((S.lists[S.cur]||[]).every(id=>tracks[id]))render();
 (()=>{
 const el=(tag,props,parent)=>{const e=Object.assign(document.createElement(tag),props);parent&&parent.append(e);return e};
 const root=document.documentElement,body=document.body,c=$("stage"),g=c.getContext("2d"),fx=$("fxon");
-$("fx").hidden=true;fx.parentElement.lastChild.textContent=" Concert lights (flashing)";
+$("fx").hidden=true;fx.parentElement.lastChild.textContent=" Concert lighting (flashing)";
 el("p",{innerHTML:"<small>Flashing lights can trigger seizures in people with photosensitive epilepsy. Turn them off with this box or the Lights button.</small>"},$("v-set"));
 
 const tools=el("div",{className:"row"});$("seek").before(tools);
@@ -697,7 +697,7 @@ home.append(find);const all=el("ul",{},home);found.remove();
 function search(){const q=find.value.trim().toLowerCase();all.textContent="";
   const ids=(S.lists["My songs"]||[]).filter(i=>tracks[i]&&tracks[i].name.toLowerCase().includes(q));
   ids.forEach(id=>{row(id,"My songs",all);const b=el("button",{className:"i round",textContent:"⋯",onclick:()=>window.songMenu(id,"My songs")},all.lastChild);b.setAttribute("aria-label","Song options")});
-  if(!ids.length)el("li",{textContent:q?"No songs match that.":"Tap + to add your songs."},all)}
+  if(!ids.length)el("li",{textContent:q?"No songs match that.":"Select + to add songs."},all)}
 find.oninput=search;
 const most=o=>Object.entries(o).sort((a,b)=>b[1]-a[1]);
 function drawStats(){stats.textContent="";el("h2",{textContent:"Listening stats"},stats);
@@ -718,7 +718,7 @@ audio.addEventListener("timeupdate",()=>{const c=audio.currentTime,last=at;at=c;
   if(audio.loop&&last-c>audio.duration/2&&now){S.plays=S.plays||{};S.plays[now]=(S.plays[now]||0)+1;return}
   const d=(c-last)/(audio.playbackRate||1);if(d<=0||d>60)return;
   S.secs=(S.secs||0)+d;if(playing){(S.listSecs=S.listSecs||{})[playing]=(S.listSecs[playing]||0)+d}});
-audio.addEventListener("ended",()=>{const id=now;setTimeout(()=>{if(now==id&&!audio.paused){S.plays[id]=(S.plays[id]||0)+1;saveS()}},300)});
+audio.addEventListener("ended",()=>{const id=now;setTimeout(()=>{if(now==id&&!audio.paused){S.plays=S.plays||{};S.plays[id]=(S.plays[id]||0)+1;saveS()}},300)});
 setInterval(()=>{if(!stats.hidden&&!audio.paused)drawStats()},5000);
 const draw=render;
 render=()=>{draw();[...$("songs").children].forEach((li,i)=>{const id=S.lists[S.cur][i];el("button",{textContent:"Change picture",onclick:()=>pick(async u=>{tracks[id].art=u;await save("tracks",tracks[id]);render()})},li.querySelector(".more"))});refresh()};
@@ -861,7 +861,7 @@ const go=n=>{view=n;favOnly=false;if(n){S.cur=n;saveS()}render();scrollTo(0,0)};
 function editor(old){
   const box=sheet(old?"Songs in "+old:"New playlist"),chosen=new Set(old?S.lists[old]:[]);
   const name=old?null:el("input",{placeholder:"Playlist name",maxLength:40},box);name&&name.setAttribute("aria-label","Playlist name");
-  const q=el("input",{type:"search",placeholder:"Find a song to tick"},box);q.setAttribute("aria-label","Find a song to tick");
+  const q=el("input",{type:"search",placeholder:"Search songs"},box);q.setAttribute("aria-label","Search songs");
   const list=el("div",{className:"picks"},box),warn=el("small",{},box);warn.setAttribute("role","status");
   const ids=Object.keys(tracks).sort((a,b)=>tracks[a].name.localeCompare(tracks[b].name));
   const draw=()=>{list.textContent="";const s=q.value.trim().toLowerCase();
@@ -869,7 +869,7 @@ function editor(old){
       c.onchange=()=>c.checked?chosen.add(i):chosen.delete(i);el("span",{textContent:tracks[i].name},l)});
     if(!ids.length)el("p",{textContent:"No songs yet. You can create the playlist now and add songs later."},list)};
   q.oninput=draw;draw();
-  [["Select all",true],["Unselect all",false]].forEach(([t,v])=>box.insertBefore(item(box,t,()=>{ids.forEach(i=>v?chosen.add(i):chosen.delete(i));draw()}),list));
+  [["Select all",true],["Deselect all",false]].forEach(([t,v])=>box.insertBefore(item(box,t,()=>{ids.forEach(i=>v?chosen.add(i):chosen.delete(i));draw()}),list));
   item(box,old?"Save":"Create playlist",()=>{
     const n=old||name.value.trim();
     if(!old&&!nameOk(n))return warn.textContent="Type a name that isn't used yet.";
@@ -887,7 +887,7 @@ function rename(n){
   item(box,"Cancel",close);
 }
 function remove(n){
-  menu('Delete "'+n+'"? Songs stay on your device.',[["Yes, delete it",()=>{delete S.lists[n];if(S.pics)delete S.pics[n];if(S.cur==n)S.cur="My songs";view=null;done()}],["Cancel",()=>{}]]);
+  menu('Delete "'+n+'"? Songs stay on your device.',[["Delete",()=>{delete S.lists[n];if(S.pics)delete S.pics[n];if(S.cur==n)S.cur="My songs";view=null;done()}],["Cancel",()=>{}]]);
 }
 const playAll=n=>{const l=S.lists[n];if(!l.length)return say("This playlist is empty");start(l[0],n)};
 const sortBy=(n,by)=>{const part=i=>parts(tracks[i].name)[by=="Artist"?0:1],p=S.plays||{};
@@ -914,7 +914,7 @@ function songMenu(id,n){
     !auto&&i>0&&["Move up",()=>{[l[i-1],l[i]]=[l[i],l[i-1]];done()}],
     ["Change picture",()=>pickImage(async u=>{tracks[id].art=u;await save("tracks",tracks[id]);render()})],
     !auto&&["Remove from this playlist",()=>{l.splice(i,1);done()}],
-    auto&&["Delete song",()=>menu("Delete this song from the player?",[["Yes, delete it",async()=>{if(now==id){audio.pause();now=null}
+    auto&&["Delete song",()=>menu("Delete this song from the player?",[["Delete",async()=>{if(now==id){audio.pause();now=null}
       delete tracks[id];for(const k in S.lists)S.lists[k]=S.lists[k].filter(x=>x!=id);if(db)await req(store("tracks","readwrite").delete(id));done()}],["Cancel",()=>{}]])]]);
 }
 // tap opens, press and hold shows the menu
@@ -933,7 +933,7 @@ function paint(){
     el("h2",{textContent:"Playlists"},head);
     const plus=el("button",{className:"round",textContent:"+",onclick:()=>editor()},head);plus.setAttribute("aria-label","New playlist");
     const ul=el("ul",{},page);
-    if(!mine().length)el("li",{textContent:"Tap + to make your first playlist."},ul);
+    if(!mine().length)el("li",{textContent:"Select + to create your first playlist."},ul);
     mine().forEach(n=>{const li=el("li",{},ul),b=el("button",{className:"plain"},li);
       cover(el("div",{className:"thumb"},b),n);const t=el("span",{},b);el("b",{textContent:n},t);el("small",{textContent:count(S.lists[n].length)},t);
       holdable(b,()=>go(n),()=>options(n));dots(li,"Options for "+n,()=>options(n))});
@@ -961,10 +961,10 @@ window.selectSongs=n=>{
   const all=n=="My songs",ids=(S.lists[n]||[]).filter(i=>tracks[i]);if(!ids.length)return say("No songs to select yet");
   const box=sheet("Select songs"),chosen=new Set(),boxes=[];
   const tickAll=v=>boxes.forEach(([c,id])=>{c.checked=v;v?chosen.add(id):chosen.delete(id)});
-  item(box,"Select all",()=>tickAll(true));item(box,"Unselect all",()=>tickAll(false));
+  item(box,"Select all",()=>tickAll(true));item(box,"Deselect all",()=>tickAll(false));
   const list=el("div",{className:"picks"},box);
   ids.forEach(id=>{const l=el("label",{},list),c=el("input",{type:"checkbox"},l);el("span",{textContent:tracks[id].name},l);boxes.push([c,id]);c.onchange=()=>c.checked?chosen.add(id):chosen.delete(id)});
-  const act=keep=>{if(!chosen.size)return say("Tick some songs first");
+  const act=keep=>{if(!chosen.size)return say("Select at least one song first");
     const gone=ids.filter(i=>chosen.has(i)!=keep);if(!gone.length)return close();
     menu((all?"Delete ":"Remove ")+count(gone.length)+(all?" from the player?":" from this playlist?"),[["Yes",async()=>{
       if(all){if(gone.includes(now)){audio.pause();now=null}
@@ -972,7 +972,7 @@ window.selectSongs=n=>{
         for(const k in S.lists)S.lists[k]=S.lists[k].filter(i=>tracks[i])}
       else S.lists[n]=S.lists[n].filter(i=>!gone.includes(i));
       done()}],["Cancel",()=>{}]])};
-  item(box,"Keep only ticked",()=>act(true),"main");item(box,"Remove ticked",()=>act(false));item(box,"Cancel",close);
+  item(box,"Keep selected only",()=>act(true),"main");item(box,"Remove selected",()=>act(false));item(box,"Cancel",close);
 };
 const draw=render;render=()=>{
   ["Top 25","Recently played","Random mix"].forEach(n=>delete S.lists[n]);
@@ -1036,8 +1036,6 @@ const stats=$("v-stats");
 new MutationObserver(()=>{const box=stats.querySelector(".tiles");if(!box||box.dataset.done)return;box.dataset.done=1;
   const n=streak(),mins=(S.secs||0)/60,plays=Object.values(S.plays||{}).reduce((a,b)=>a+b,0);
   const t=el("div",{},box);el("b",{textContent:n+(n==1?" day":" days")},t);el("small",{textContent:"Listening streak"},t);
-  el("h3",{textContent:"Badges"},stats);const row=el("div",{className:"badges"},stats);
-  [["First play",plays>=1],["100 plays",plays>=100],["1 hour",mins>=60],["24 hours",mins>=1440],["7 day streak",n>=7]].forEach(([k,got])=>el("span",{textContent:(got?"★ ":"☆ ")+k,className:got?"got":""},row));
 }).observe(stats,{childList:true});
 const w=setInterval(()=>{if(!$("themes").querySelector("button"))return;clearInterval(w);if(!S.chr){S.chr=1;setTheme("Liquid silver");saveS()}},150);
 })();
@@ -1177,11 +1175,11 @@ const boxes={},ui=()=>S.ui||(S.ui=calm.matches?{"no-motion":true,lightsOff:true}
 const opt=(parent,key,text,hides)=>{const l=el("label",{className:"opt"},parent),c=el("input",{type:"checkbox"},l);el("span",{textContent:text},l);
   boxes[key]={c,hides};c.onchange=()=>{ui()[key]=hides?!c.checked:c.checked;apply();saveS()}};
 // these read as "show this", so unticking hides it
-[["no-beams","Light beams"],["no-back","Background waves"],["no-smoke","Smoke bursts"],["no-vig","Coloured vignettes"],["no-edge","Edge and song glow"],["no-dots","Sparkle dots"]].forEach(([k,t])=>opt(lights,k,t,true));
+[["no-beams","Light beams"],["no-back","Background waves"],["no-smoke","Smoke effects"],["no-vig","Colour vignettes"],["no-edge","Edge and song glow"],["no-dots","Sparkle particles"]].forEach(([k,t])=>opt(lights,k,t,true));
 opt(access,"no-motion","Reduce motion (stops spinning and sliding)");
 opt(access,"contrast","High contrast");
 opt(access,"big-text","Larger text and buttons");
-const calmB=el("button",{textContent:"Calm mode: turn off all effects"},access);
+const calmB=el("button",{textContent:"Enable calm mode"},access);
 el("p",{innerHTML:"<small>Calm mode turns off flashing lights, moving backgrounds and animations.</small>"},access);
 function apply(){
   const u=ui();
@@ -1356,15 +1354,13 @@ const sum=o=>Object.values(o||{}).reduce((a,b)=>a+b,0),most=()=>Math.max(0,...Ob
 const best=()=>{const d=(S.days||[]).map(x=>Math.round(new Date(x)/864e5)).sort((a,b)=>a-b);let n=0,m=0;d.forEach((v,i)=>{n=i&&v-d[i-1]==1?n+1:1;m=Math.max(m,n)});return m};
 const M={plays:()=>sum(S.plays),hours:()=>Math.floor((S.secs||0)/3600),days:best,one:most,favs:()=>Object.values(S.fav||{}).filter(Boolean).length,
   lists:()=>Object.keys(S.lists).length-1,songs:()=>Object.keys(tracks).length,diff:()=>Object.keys(S.plays||{}).length,night:()=>S.night||0};
-const badges=[["First spin","plays",1],["Warming up","plays",25],["Century","plays",100],["Regular","plays",500],["One thousand","plays",1000],["Legend","plays",5000],
-["First hour","hours",1],["Ten hours","hours",10],["Full day","hours",24],["Hundred hours","hours",100],["Three in a row","days",3],["Whole week","days",7],["Fortnight","days",14],["Monthly habit","days",30],["Hundred days","days",100],
-["On repeat","one",25],["Obsessed","one",100],["Picky","favs",10],["Big heart","favs",100],["Curator","lists",5],["Librarian","songs",100],["Hoarder","songs",500],["Explorer","diff",250],["Night owl","night",50]];
+const badges=[["First spin","plays",1],["Sampler","plays",10],["Warming up","plays",25],["Century","plays",100],["Enthusiast","plays",250],["Regular","plays",500],["One thousand","plays",1000],["Devotee","plays",2500],["Legend","plays",5000],["Icon","plays",10000],["Immortal","plays",25000],["First hour","hours",1],["Settling in","hours",5],["Ten hours","hours",10],["Full day","hours",24],["Fifty hours","hours",50],["Hundred hours","hours",100],["Marathon","hours",250],["Endurance","hours",500],["Lifetime","hours",1000],["Three in a row","days",3],["Whole week","days",7],["Fortnight","days",14],["Monthly habit","days",30],["Two months","days",60],["Hundred days","days",100],["Half year","days",180],["Full year","days",365],["Replay","one",10],["On repeat","one",25],["Fixation","one",50],["Obsessed","one",100],["Anthem","one",250],["Signature song","one",500],["First favourite","favs",1],["Picky","favs",10],["Fond","favs",25],["Devoted","favs",50],["Big heart","favs",100],["Boundless","favs",250],["First playlist","lists",1],["Curator","lists",5],["Arranger","lists",10],["Director","lists",25],["Grand curator","lists",50],["Starter shelf","songs",10],["Collection","songs",50],["Librarian","songs",100],["Archive","songs",250],["Hoarder","songs",500],["Vault","songs",1000],["Museum","songs",2500],["Curious","diff",10],["Adventurer","diff",50],["Wanderer","diff",100],["Explorer","diff",250],["Pioneer","diff",500],["Cartographer","diff",1000],["Late one","night",1],["After hours","night",10],["Insomniac","night",25],["Night owl","night",50],["Nocturnal","night",100],["Until dawn","night",250]];
 const what={plays:"plays",hours:"hours listened",days:"days in a row",one:"plays of one song",favs:"favourites",lists:"playlists",songs:"songs added",diff:"different songs played",night:"plays after midnight"};
 const locks={"Black hole":"One thousand","Inferno":"Hundred hours","Diamond rain":"Monthly habit","Gold vortex":"Obsessed","Galaxy":"Explorer","Supernova":"Legend"};
 const earned=name=>{const b=badges.find(x=>x[0]==name);if((S.won||{})[name])return true;if(M[b[1]]()<b[2])return false;S.won={...S.won,[name]:1};saveS();return true};
 audio.addEventListener("play",()=>{if(new Date().getHours()<5&&S.nightId!=now){S.nightId=now;S.night=(S.night||0)+1;saveS()}});
 const [ach,achBox]=section("v-ach","Achievements");
-ach.firstChild.addEventListener("click",()=>{achBox.textContent="";for(const [n,m,need] of badges){const ok=earned(n),p=el("p",{textContent:(ok?"★ ":"☆ ")+n},achBox);
+ach.firstChild.addEventListener("click",()=>{achBox.textContent="";const got=badges.filter(b=>earned(b[0])).length;el("p",{textContent:got+" of "+badges.length+" unlocked"},achBox);let group="";for(const [n,m,need] of badges){if(m!=group){group=m;el("h3",{textContent:{plays:"Plays",hours:"Listening time",days:"Streaks",one:"Repeat listens",favs:"Favourites",lists:"Playlists",songs:"Library size",diff:"Discovery",night:"Late nights"}[m]},achBox)}const ok=earned(n),p=el("p",{textContent:(ok?"★ ":"☆ ")+n},achBox);
   el("small",{textContent:`${Math.min(M[m](),need)} of ${need} ${what[m]}`},p);el("meter",{max:need,value:ok?need:M[m]()},p)}});
 
 // ---- backdrops
@@ -1422,7 +1418,7 @@ const scenes={
   orbit(180,1,.01,o=>hsl(t*60+o.d*200,70),0,1);dot(x,y,14+bass*30,"#fff");if(beat){burst(x,y,t*90,48);burst(R()*W,R()*H,R()*360,20)}}};
 const [sec,pane]=section("v-scene","Live backdrops");
 function pick(n){S.scene=n;p=[];fx=[];shown="";saveS();menu()}
-function menu(){pane.textContent="";el("small",{textContent:"Tap or drag the screen to play with them."},pane);
+function menu(){pane.textContent="";el("small",{textContent:"Touch or drag the screen to interact with the backdrop."},pane);
   for(const n of ["Off",...Object.keys(scenes)]){const l=locks[n],ok=!l||earned(l),b=el("button",{textContent:ok?n:`🔒 ${n}: earn “${l}”`,disabled:!ok,onclick:()=>pick(n)},pane);b.setAttribute("aria-pressed",(S.scene||"Off")==n)}}
 sec.firstChild.addEventListener("click",menu);
 function draw(ms){requestAnimationFrame(draw);if(ms-prev<33)return;prev=ms;
@@ -1436,10 +1432,10 @@ function draw(ms){requestAnimationFrame(draw);if(ms-prev<33)return;prev=ms;
 requestAnimationFrame(draw);
 
 // ---- adjustments: [key, name, min, max, default]
-const groups={Layout:[["zoom","Size of everything",85,130,100],["wide","Screen width",320,720,480],["round","Corner roundness",0,32,16],["gap","Song spacing",2,20,7],["nav","Tab bar height",4,22,10],["disc","Record size",40,100,75]],
- Colour:[["bright","Brightness",50,140,100],["con","Contrast",60,160,100],["sat","Colour strength",0,250,100],["hue","Colour shift",0,360,0],["warm","Warmth",0,100,0]],
- Effects:[["sb","Backdrop brightness",30,200,100],["speed","Backdrop speed",20,250,100],["react","Music reaction",0,250,100]],
- Sound:[["bass","Bass",-12,12,0],["treble","Treble",-12,12,0],["pan","Left or right",-100,100,0],["echo","Echo",0,60,0],["rate","Speed",50,150,100]]};
+const groups={Layout:[["zoom","Interface size",85,130,100],["wide","Screen width",320,720,480],["round","Corner radius",0,32,16],["gap","List spacing",2,20,7],["nav","Tab bar height",4,22,10],["disc","Disc size",40,100,75]],
+ Colour:[["bright","Brightness",50,140,100],["con","Contrast",60,160,100],["sat","Saturation",0,250,100],["hue","Hue",0,360,0],["warm","Warmth",0,100,0]],
+ Effects:[["sb","Backdrop brightness",30,200,100],["speed","Backdrop speed",20,250,100],["react","Audio reactivity",0,250,100]],
+ Sound:[["bass","Bass",-12,12,0],["treble","Treble",-12,12,0],["pan","Stereo balance",-100,100,0],["echo","Echo",0,60,0],["rate","Playback speed",50,150,100]]};
 let nodes;
 function sound(){if(!ctx||!window.fader)return;
   if(!nodes){const low=ctx.createBiquadFilter(),high=ctx.createBiquadFilter(),pan=ctx.createStereoPanner?ctx.createStereoPanner():ctx.createGain(),delay=ctx.createDelay(1),wet=ctx.createGain(),back=ctx.createGain();
@@ -1453,11 +1449,12 @@ function apply(){const s=document.body.style,set=(k,v)=>v==null?s.removeProperty
   tint.hidden=plain;tint.style.backdropFilter=tint.style.webkitBackdropFilter=plain?"":flt;
   if(a.rate){S.speed=a.rate/100;audio.defaultPlaybackRate=audio.playbackRate=S.speed}sound()}
 const setup=setupAudio;setupAudio=()=>{setup();sound()};
-const [adj,adjBox]=section("v-adj","Adjust everything");
-function sliders(){adjBox.textContent="";for(const [name,rows] of Object.entries(groups)){el("h3",{textContent:name},adjBox);
-  for(const [k,n,min,max,d] of rows){const i=el("input",{type:"range",min,max},el("label",{textContent:n},adjBox));i.value=A(k,d);i.oninput=()=>{S.adj={...S.adj,[k]:+i.value};apply();saveS()}}}
-  el("button",{textContent:"Reset all adjustments",onclick:()=>{S.adj={};S.speed=1;audio.defaultPlaybackRate=audio.playbackRate=1;apply();saveS();sliders()}},adjBox)}
-adj.firstChild.addEventListener("click",sliders);
+const [adj,adjBox]=section("v-adj","Layout and colour");
+function sliders(box=adjBox,sound=false){box.textContent="";const shown=Object.entries(groups).filter(([n])=>(n=="Sound")==sound);for(const [name,rows] of shown){el("h3",{textContent:name},box);
+  for(const [k,n,min,max,d] of rows){const i=el("input",{type:"range",min,max},el("label",{textContent:n},box));i.value=A(k,d);i.oninput=()=>{S.adj={...S.adj,[k]:+i.value};apply();saveS()}}}
+  el("button",{textContent:"Reset to defaults",onclick:()=>{const a={...S.adj};for(const [,r] of shown)for(const [k] of r)delete a[k];S.adj=a;if(sound){S.speed=1;audio.defaultPlaybackRate=audio.playbackRate=1}apply();saveS();sliders(box,sound)}},box)}
+adj.firstChild.addEventListener("click",()=>sliders());
+const [snd,sndBox]=section("v-snd","Sound controls");snd.firstChild.addEventListener("click",()=>sliders(sndBox,true));
 
 // ---- gestures
 const press=id=>()=>$(id).click(),step10=d=>()=>{const v=$("vol");v.value=Math.min(1,Math.max(0,+v.value+d));v.dispatchEvent(new Event("input"))};
@@ -1468,7 +1465,7 @@ const acts={"Nothing":()=>{},"Play or pause":()=>toggle(),"Next song":()=>step(1
  "Next theme":()=>{const a=Object.keys(themes);pickTheme(a[(a.indexOf(S.theme)+1)%a.length])}};
 const moves={left:["Swipe left on the record","Next song"],right:["Swipe right on the record","Previous song"],up:["Swipe up on the record","Favourite"],two:["Two-finger tap","Play or pause"],three:["Three-finger tap","Nothing"],shake:["Shake the phone","Nothing"]};
 const run=k=>acts[(S.g2||{})[k]||moves[k][1]]?.();
-const [mv,mvBox]=section("v-moves","More gestures");
+const [mv,mvBox]=section("v-moves","Advanced gestures");
 mv.firstChild.addEventListener("click",()=>{mvBox.textContent="";for(const [k,[n,d]] of Object.entries(moves)){const s=el("select",{},el("label",{textContent:n},mvBox));Object.keys(acts).forEach(a=>s.add(new Option(a)));s.value=(S.g2||{})[k]||d;
   s.onchange=()=>{S.g2={...S.g2,[k]:s.value};saveS();
     if(k=="shake"&&s.value!="Nothing")window.DeviceMotionEvent?.requestPermission?.().catch(()=>{})}}});
@@ -1492,9 +1489,14 @@ html body nav button{padding-inline:8px}
 <script>
 // ---- PATCH NOTES: add each new update to the TOP of this list ----
 const PATCHES=[
+["v1.01",{
+"Settings":["Reorganised into Account, Visuals, Audio and Gestures pages","Clearer, more professional wording"],
+"Friends":["Your friend code is now shown on screen"],
+"Achievements":["Many more, with harder levels, now on the Stats tab"],
+"Fixes":["Previous song no longer fails in a one-song playlist","Deleted songs no longer stay in the player or queue","Repeat play counting no longer errors","Playback speed always shows the right value"]}],
 ["v1.0",{
 "New in this release":["Friends tab: add friends and see their playlists and liked songs","Patch notes in Settings"],
-"Music":["Add songs from your device","Playlists: create, rename, delete, sort, shuffle and give them pictures","Select several songs at once","Favourites and search","Song pictures and lyrics","Shuffle, repeat and sleep timer","Picks up the last song where you left off"],
+"Music":["Add songs from your device","Playlists: create, rename, delete, sort, shuffle and give them pictures","Select several songs at once","Favourites and search","Song pictures","Shuffle, repeat and sleep timer","Picks up the last song where you left off"],
 "Sound":["Equalizer with presets and bass boost","Bass, treble, left or right, echo and speed controls"],
 "Looks":["Intro animation and sound","Spinning record player","Lots of themes","Live backdrops that react to music and touch","Beat lights, smoke, beams, glow and sparkles with brightness settings","Adjust size, layout and colours"],
 "Accounts and stats":["Multiple accounts with names and pictures","Save and restore backups","Listening stats, top songs, streaks and achievements"],
@@ -1517,7 +1519,7 @@ tab.onclick=()=>{["v-home","v-library","v-stats","v-set"].forEach(i=>$(i).hidden
 others.forEach(b=>b.addEventListener("click",()=>{page.hidden=true;tab.setAttribute("aria-pressed","false")}));
 window.swipePage=n=>{const b=[...nav.children];b[b.findIndex(x=>x.getAttribute("aria-pressed")=="true")+n]?.click()};
 
-let open=null,note="",code="",accounts={};
+let open=null,note="",accounts={};
 const text=(v,n)=>String(v??"").slice(0,n);
 const card=s=>({id:s.aid,name:(s.acc&&s.acc.name)||"Unnamed",
   lists:Object.entries(s.lists||{}).filter(([n])=>n!="My songs").map(([n,ids])=>[n,ids.filter(i=>tracks[i]).map(i=>tracks[i].name)]),
@@ -1567,13 +1569,46 @@ async function draw(){
     const had=friends().some(x=>x.id==c.id);S.friends=friends().filter(x=>x.id!=c.id).concat(c);
     note=(had?"Updated ":"Added ")+c.name+".";saveS();draw()}}));
 
-  el("h3",{textContent:"Your friend code"},page);
-  el("small",{textContent:"Send this to a friend. It shares your name, playlists and liked songs (names only, not the audio). Set your name in Settings, under Account."},page);
-  el("div",{className:"row"},page).append(el("button",{textContent:"Copy my code",onclick:async()=>{myId();code=pack(card(S));
-    try{await navigator.clipboard.writeText(code);note="Code copied.";code=""}catch(e){note="Press and hold the code below to copy it."}draw()}}));
-  if(code)el("textarea",{value:code,readOnly:true},page).setAttribute("aria-label","Your friend code");
+  el("h3",{textContent:"Your friend code"},page);myId();const code=pack(card(S));
+  el("textarea",{value:code,readOnly:true,onfocus:e=>e.target.select()},page).setAttribute("aria-label","Your friend code");
+  el("small",{textContent:"Share this code with friends. It includes your name, playlists and liked songs (titles only), and updates when they change."},page);
+  el("div",{className:"row"},page).append(el("button",{textContent:"Copy code",onclick:async()=>{
+    try{await navigator.clipboard.writeText(code);note="Code copied."}catch(e){note="Copying isn't available. Select the code and copy it."}draw()}}));
   const m=el("small",{textContent:note},page);m.setAttribute("role","status");note="";
 }
+})();
+</script>
+<style>
+#hub button{display:block;width:100%;text-align:left;margin:8px 0;padding:14px 16px;border-radius:16px}
+html body .sub>details>summary{font-size:14px;padding:12px 0;cursor:pointer}
+</style>
+<script>
+(()=>{
+const el=(tag,props,parent)=>{const e=Object.assign(document.createElement(tag),props);parent&&parent.append(e);return e};
+const sets=$("v-set"),all=[...sets.querySelectorAll(":scope>details")],by=n=>all.find(d=>d.firstChild.textContent==n);
+const loose=[...sets.children].filter(e=>e.tagName!="DETAILS"&&e.tagName!="H2");
+const head=el("div",{className:"head"},sets),back=el("button",{className:"round",textContent:"‹",onclick:()=>show()},head),title=el("h2",{},head);back.setAttribute("aria-label","Back to settings");
+sets.querySelector(":scope>h2")?.remove();
+const hub=el("div",{id:"hub"},sets),pages=[];
+for(const [name,desc,items] of [["Account","Profile, accounts and backups",["Account"]],["Visuals","Themes, backdrops, lighting, layout and accessibility",["Themes",$("v-scene"),"Lights and effects",$("v-adj"),"Accessibility"]],
+  ["Audio","Equalizer and sound controls",["Music and equalizer",$("v-snd")]],["Gestures","Taps, swipes and shortcuts",["Gestures",$("v-moves")]],["Patch notes","What changed in each version",[$("v-notes")]]]){
+  const page=el("div",{className:"sub",hidden:true},sets);pages.push(page);
+  for(const i of items){const d=typeof i=="string"?by(i):i;if(d)page.append(d)}
+  if(name=="Visuals")page.append(...loose.filter(e=>e.textContent.includes("seizures")));
+  const b=el("button",{onclick:()=>show(page,name)},hub);el("b",{textContent:name},b);el("small",{textContent:desc},b);
+  if(items.length==1)page.single=page.querySelector("details>summary")}
+function show(page,name){pages.forEach(p=>p.hidden=p!=page);hub.hidden=!!page;back.hidden=!page;title.textContent=name||"Settings";
+  if(page?.single&&!page.single.parentElement.open)page.single.click();scrollTo(0,0)}
+show();
+[...document.querySelectorAll("nav button")].find(b=>b.textContent=="Settings").addEventListener("click",()=>show());
+loose.forEach(e=>{if(e.isConnected&&e.parentElement==sets)e.remove()});
+// achievements live on the Stats tab, which redraws itself
+const stats=$("v-stats"),ach=$("v-ach"),keep=()=>{if(ach.parentElement!=stats)stats.append(ach)};
+new MutationObserver(keep).observe(stats,{childList:true});keep();
+// clear the player if the loaded song was deleted
+const draw=render;render=()=>{draw();if($("now").textContent!="Nothing playing"&&(!now||!tracks[now])){
+  audio.pause();now=null;audio.removeAttribute("src");$("now").textContent=$("open").textContent="Nothing playing";$("artist").textContent="";
+  $("bigart").textContent=document.querySelector("#mini .art").textContent="♪";showLyrics()}};
 })();
 </script>
 </body></html>
