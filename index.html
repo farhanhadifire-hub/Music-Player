@@ -992,7 +992,10 @@ const sound=()=>{if(done||a.state!="running")return;done=true;const t=a.currentT
 a.resume().then(sound);sound();
 // browsers that block sound until a touch: a tap during the intro lets it play
 $("splash").addEventListener("pointerdown",()=>a.resume().then(sound));
-setTimeout(()=>{$("splash").remove();done=true},3200);
+setTimeout(()=>$("splash").remove(),3200);
+const first=e=>{if(done)return off();if(!audio.paused||e.target.closest?.("li .t,#mplay,#play"))return;a.resume().then(()=>{sound();off()})};
+const kinds=["touchend","click","keydown"],off=()=>kinds.forEach(k=>removeEventListener(k,first,true));
+kinds.forEach(k=>addEventListener(k,first,true));
 })();
 </script>
 <style>
@@ -1079,11 +1082,11 @@ function loop(t){
   for(const p of puffs){p.x+=p.vx;p.y+=p.vy;p.vy*=.99;p.r+=.9;x.globalAlpha=p.life*.3;x.drawImage(puff,p.x-p.r,p.y-p.r,p.r*2,p.r*2)}
   x.globalAlpha=1;x.globalCompositeOperation="lighter";
   // lasers: traced ray by ray, bouncing off whatever they hit
-  for(let i=0;i<3;i++){
-    let px=i%2?W-2:2,py=H*[.12,.5,.82][i],skip=null;
+  for(let i=0;i<5;i++){
+    let px=i%2?W-2:2,py=H*[.08,.27,.46,.65,.84][i],skip=null;
     const tx=finger?finger[0]+Math.cos(i+clock*3)*30:W*(.5+.5*Math.sin(clock*.9+i*2.1)),ty=finger?finger[1]+Math.sin(i+clock*3)*30:H*(.5+.4*Math.sin(clock*.6+i*1.3));
     const n=Math.hypot(tx-px,ty-py)||1;let dx=(tx-px)/n||1e-4,dy=(ty-py)/n||1e-4,power=.35+lvl*.65;
-    const col=`hsl(${(hue+i*120)%360} 100% 60%)`;
+    const col=`hsl(${(hue+i*72)%360} 100% 60%)`;
     for(let k=0;k<4;k++){const h=cast(px,py,dx,dy,skip),ex=px+dx*h.d,ey=py+dy*h.d;
       for(const [wd,al] of [[14+lvl*26,.1],[5+lvl*6,.35],[1.5,.9]]){x.strokeStyle=al>.8?"#fff":col;x.globalAlpha=al*power;x.lineWidth=wd;x.beginPath();x.moveTo(px,py);x.lineTo(ex,ey);x.stroke()}
       x.globalAlpha=power;glow(x,ex,ey,14+lvl*30,col);
