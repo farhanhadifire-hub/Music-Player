@@ -92,6 +92,7 @@ textarea{width:100%;height:120px;background:#000a;color:#fff;border:1px solid #f
 @keyframes wv{to{transform:scaleY(.45)}}
 @media(prefers-reduced-motion:reduce){#splash rect{animation:none}}
 </style></head><body>
+<script>try{if(localStorage.getItem("cw-calm"))document.head.insertAdjacentHTML("beforeend","<style>#splash{display:none!important}</style>")}catch(e){}</script>
 <div id="splash" aria-hidden="true"><div><svg viewBox="0 0 100 100"><defs><linearGradient id="lg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="100"><stop offset="0" stop-color="#fff"/><stop offset="0.42" stop-color="#c9ced4"/><stop offset="0.5" stop-color="#4a4f57"/><stop offset="0.56" stop-color="#8d939c"/><stop offset="0.8" stop-color="#fff"/><stop offset="1" stop-color="#7b8189"/></linearGradient></defs><rect x="6" y="39.0" width="8" height="22" rx="4" fill="url(#lg)" style="animation-delay:0.0s"/><rect x="19" y="28.0" width="8" height="44" rx="4" fill="url(#lg)" style="animation-delay:0.07s"/><rect x="32" y="15.0" width="8" height="70" rx="4" fill="url(#lg)" style="animation-delay:0.14s"/><rect x="45" y="3.0" width="8" height="94" rx="4" fill="url(#lg)" style="animation-delay:0.21000000000000002s"/><rect x="58" y="21.0" width="8" height="58" rx="4" fill="url(#lg)" style="animation-delay:0.28s"/><rect x="71" y="10.0" width="8" height="80" rx="4" fill="url(#lg)" style="animation-delay:0.35000000000000003s"/><rect x="84" y="32.0" width="8" height="36" rx="4" fill="url(#lg)" style="animation-delay:0.42000000000000004s"/></svg><b>Chromewave</b></div></div>
 <div id="fx"></div>
 <main>
@@ -1088,6 +1089,184 @@ audio.addEventListener("timeupdate",()=>{if(!audio.paused&&Date.now()-saved>2000
 ["pause","seeked"].forEach(n=>audio.addEventListener(n,keep));
 $("seek").addEventListener("input",()=>want=null);
 addEventListener("pagehide",keep);document.addEventListener("visibilitychange",()=>{if(document.hidden)keep()});
+})();
+</script>
+<script>
+// Accounts and backups. S is the active account; the others wait under the "accounts" key.
+(()=>{
+const el=(tag,props,parent)=>{const e=Object.assign(document.createElement(tag),props);parent&&parent.append(e);return e};
+const sec=[...document.querySelectorAll("#v-set>details")].find(d=>d.firstChild.textContent=="Account");
+if(!sec)return;
+const box=el("div",{},sec),row=()=>el("div",{className:"row"},box);
+const pickRow=row(),pick=el("select",{},pickRow);pick.setAttribute("aria-label","Switch account");
+const btnRow=row(),addB=el("button",{textContent:"New account"},btnRow),delB=el("button",{textContent:"Delete this account"},btnRow);
+const bakRow=row(),outB=el("button",{textContent:"Save backup"},bakRow),inB=el("button",{textContent:"Restore backup"},bakRow);
+const msg=el("small",{},box);msg.setAttribute("role","status");
+el("p",{innerHTML:"<small>Accounts share the songs on this device. Each has its own name, picture, playlists, favourites, stats and settings. A backup holds all accounts and songs.</small>"},box);
+let others={},armed=false;
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const label=s=>(s.acc&&s.acc.name)||"Unnamed account";
+const fill=()=>{pick.textContent="";pick.add(new Option(label(S),""));for(const [id,s] of Object.entries(others))pick.add(new Option(label(s),id))};
+// write the active account and the waiting ones together, so neither can be lost
+const commit=(active,rest)=>new Promise((ok,no)=>{const t=db.transaction("state","readwrite"),o=t.objectStore("state");
+  o.put(active,"s");o.put(rest,"accounts");t.oncomplete=ok;t.onerror=t.onabort=()=>no(t.error)});
+async function change(next,rest){
+  audio.pause();now=null;S=next;
+  try{await commit(next,rest);location.reload()}catch(e){msg.textContent="Couldn't save. Storage may be full.";setTimeout(()=>location.reload(),2500)}
+}
+const fresh=name=>({lists:{"My songs":Object.keys(tracks)},cur:"My songs",eq:[0,0,0,0,0],vol:.8,aid:newId(),theme:S.theme,chr:1,acc:{name,pic:"",pin:""}});
+const leaving=()=>{if(now)S.last={id:now,list:playing,t:audio.currentTime};S.aid=S.aid||newId();return S};
+pick.onchange=()=>{const id=pick.value;if(!id)return;const rest={...others},next=rest[id];delete rest[id];const old=leaving();rest[old.aid]=old;change(next,rest)};
+addB.onclick=()=>{const old=leaving();change(fresh("Account "+(Object.keys(others).length+2)),{...others,[old.aid]:old})};
+delB.onclick=()=>{const ids=Object.keys(others);
+  if(!ids.length)return msg.textContent="This is your only account.";
+  if(!armed){armed=true;return msg.textContent="Press Delete again to remove "+label(S)+". Songs stay."}
+  const rest={...others},next=rest[ids[0]];delete rest[ids[0]];change(next,rest)};
+
+// backup layout: "CWB1", header length, JSON header, then the song files back to back
+outB.onclick=()=>{
+  const list=Object.values(tracks),head=new Blob([JSON.stringify({active:leaving(),others,
+    tracks:list.map(({file,...t})=>({...t,size:file.size,type:file.type}))})]);
+  const all=new Blob(["CWB1",new Uint32Array([head.size]),head,...list.map(t=>t.file)],{type:"application/octet-stream"});
+  const a=el("a",{href:URL.createObjectURL(all),download:"chromewave-"+new Date().toISOString().slice(0,10)+".cwbackup"},document.body);
+  a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);msg.textContent="Backup made. Check your downloads."};
+const file=el("input",{type:"file",hidden:true},box);
+inB.onclick=()=>file.click();
+file.onchange=async()=>{const f=file.files[0];file.value="";if(!f||!db)return;
+  try{
+    if(await f.slice(0,4).text()!="CWB1")throw 0;
+    const len=new Uint32Array(await f.slice(4,8).arrayBuffer())[0],data=JSON.parse(await f.slice(8,8+len).text());
+    let at=8+len;const list=data.tracks.map(({size,type,...t})=>({...t,file:f.slice(at,at+=size,type)}));
+    if(at!=f.size||!data.active.lists)throw 0;
+    if(!confirm("Replace the accounts here with the ones in this backup?"))return;
+    msg.textContent="Restoring…";
+    for(const t of list)await req(store("tracks","readwrite").put(t));
+    change(data.active,data.others||{});
+  }catch(e){msg.textContent="Couldn't restore. Check it's a complete Chromewave backup and there's free space."}};
+
+const wait=setInterval(async()=>{if(!$("themes").querySelector("button"))return;clearInterval(wait);
+  if(!db){msg.textContent="This browser can't save data, so accounts are off.";[pick,addB,delB,outB,inB].forEach(e=>e.disabled=true);return}
+  others=await req(store("state").get("accounts"))||{};fill();
+  sec.querySelector("input.field")?.addEventListener("change",fill);
+  navigator.storage?.persist?.().catch(()=>{})},200);
+})();
+</script>
+<style>
+/* the wave fades out at its sides and base, with no hard edges */
+#wave{-webkit-mask-image:linear-gradient(90deg,#0000,#000 18%,#000 82%,#0000),linear-gradient(#000 55%,#0000);-webkit-mask-composite:source-in;
+  mask-image:linear-gradient(90deg,#0000,#000 18%,#000 82%,#0000),linear-gradient(#000 55%,#0000);mask-composite:intersect}
+body.no-beams #laser,body.no-wave #wave,body.no-back #bg,body.no-edge #edge,body.no-dots #glints,body.no-motion #rt{display:none!important}
+body.no-edge.lit :is(#v-home,#v-library,#v-stats) li,body.no-edge.lit :is(#mini,#disc){box-shadow:none!important}
+body.no-motion *,body.no-motion *::before{animation:none!important;transition:none!important}
+body.big-text :is(main,#full>div,footer){zoom:1.18}
+body.contrast,body.contrast #full{background:#000!important;color:#fff!important}
+body.contrast :is(#bg,#laser,#glints,#edge,#rt){display:none!important}
+body.contrast :is(small,#lyrics p){color:#fff!important;opacity:1}
+body.contrast :is(h1,h2){background:none!important;color:#fff!important;animation:none!important}
+html body.contrast :is(button,select,input:not([type=range],[type=checkbox]),.add,.glass){background:#000!important;color:#fff!important;border:2px solid #fff!important}
+html body.contrast :is([aria-pressed=true],.big){background:#fff!important;color:#000!important}
+#v-set label.opt{display:flex;gap:12px;align-items:center;min-height:44px}
+label.opt input{width:22px;height:22px;flex:none}
+</style>
+<script>
+// effect switches and accessibility, saved with each account
+(()=>{
+const el=(tag,props,parent)=>{const e=Object.assign(document.createElement(tag),props);parent&&parent.append(e);return e};
+const fx=$("fxon"),all=[...document.querySelectorAll("#v-set>details")];
+const lights=all.find(d=>d.firstChild.textContent=="Lights and effects");
+if(!lights)return;
+const access=el("details",{},$("v-set"));el("summary",{textContent:"Accessibility"},access);lights.after(access);
+const boxes={},ui=()=>S.ui||(S.ui=calm.matches?{"no-motion":true,lightsOff:true}:{});
+const opt=(parent,key,text,hides)=>{const l=el("label",{className:"opt"},parent),c=el("input",{type:"checkbox"},l);el("span",{textContent:text},l);
+  boxes[key]={c,hides};c.onchange=()=>{ui()[key]=hides?!c.checked:c.checked;apply();saveS()}};
+// these read as "show this", so unticking hides it
+[["no-beams","Light beams"],["no-back","Smoke"],["no-vig","Coloured vignettes"],["no-edge","Edge and song glow"],["no-dots","Sparkle dots"]].forEach(([k,t])=>opt(lights,k,t,true));
+opt(access,"no-motion","Reduce motion (stops spinning and sliding)");
+opt(access,"contrast","High contrast");
+opt(access,"big-text","Larger text and buttons");
+const calmB=el("button",{textContent:"Calm mode: turn off all effects"},access);
+el("p",{innerHTML:"<small>Calm mode turns off flashing lights, moving backgrounds and animations.</small>"},access);
+function apply(){
+  const u=ui();
+  for(const [k,{c,hides}] of Object.entries(boxes)){document.body.classList.toggle(k,!!u[k]);c.checked=hides?!u[k]:!!u[k]}
+  if(fx.checked==!!u.lightsOff){fx.checked=!u.lightsOff;fx.onchange?.()}
+  try{localStorage.setItem("cw-calm",u["no-motion"]?"1":"")}catch(e){}
+}
+calmB.onclick=()=>{Object.assign(ui(),{"no-motion":true,lightsOff:true,"no-beams":true,"no-vig":true,"no-back":true,"no-edge":true,"no-dots":true});apply();saveS()};
+// remember the lights switch, whether it is changed here or in the player
+const remember=()=>setTimeout(()=>{ui().lightsOff=!fx.checked;saveS()});
+fx.addEventListener("change",remember);
+[...document.querySelectorAll("#full button")].find(b=>b.textContent.startsWith("Lights"))?.addEventListener("click",remember);
+const animate=Element.prototype.animate;
+Element.prototype.animate=function(frames,o){return animate.call(this,frames,document.body.classList.contains("no-motion")?{duration:1}:o)};
+const wait=setInterval(()=>{if(!$("themes").querySelector("button"))return;clearInterval(wait);apply()},160);
+})();
+</script>
+<style>
+#wave,#bg,#laser{display:none!important}
+#show{position:fixed;inset:0;width:100%;height:100%;z-index:15;pointer-events:none;mix-blend-mode:screen}
+body[data-light] #show{mix-blend-mode:multiply;opacity:.55}
+body.contrast #show{display:none}
+body.lit #edge{box-shadow:inset 0 0 calc((12px + var(--lv,0)*60px)*var(--ek,1)) calc((1px + var(--lv,0)*9px)*var(--ek,1)) hsl(var(--lh,200) 100% 60%)}
+#glints i{box-shadow:0 0 calc(8px*var(--dk,1)) calc(2px*var(--dk,1)) #fff;scale:var(--ds,1)}
+</style>
+<canvas id="show" aria-hidden="true"></canvas>
+<script>
+// light show (smoke, beams, vignettes) with brightness levels, and a volume slider that works on iPhone
+(()=>{
+const el=(tag,props,parent)=>{const e=Object.assign(document.createElement(tag),props);parent&&parent.append(e);return e};
+// iPhones ignore audio.volume, so the level is set in the audio chain instead
+const volume=()=>{const v=S.vol??.8;if(window.fader){audio.volume=1;fader.gain.value=v}else audio.volume=v};
+const setup=setupAudio;setupAudio=()=>{setup();volume()};
+$("vol").addEventListener("input",volume);
+wave=()=>{};
+
+const lights=[...document.querySelectorAll("#v-set>details")].find(d=>d.firstChild.textContent=="Lights and effects");
+const names=["Low","Medium","High","Ultra"],picks={};
+const level=k=>(S.lv||{})[k]??2;
+const glow=()=>{document.body.style.setProperty("--ek",[.5,1,1.6,2.4][level("edge")]);
+  document.body.style.setProperty("--dk",[.6,1,2,3.5][level("dots")]);document.body.style.setProperty("--ds",[.8,1,1.4,1.9][level("dots")])};
+if(lights)for(const [k,t] of [["beams","Beam brightness"],["smoke","Smoke brightness"],["vig","Vignette brightness"],["edge","Edge glow brightness"],["dots","Sparkle brightness"]]){
+  const s=el("select",{},el("label",{className:"opt",textContent:t},lights));names.forEach((n,i)=>s.add(new Option(n,i)));
+  picks[k]=s;s.onchange=()=>{S.lv={...S.lv,[k]:+s.value};glow();saveS()}}
+const wait=setInterval(()=>{if(!$("themes").querySelector("button"))return;clearInterval(wait);
+  for(const k in picks)picks[k].value=level(k);glow();volume()},180);
+
+const c=$("show"),g=c.getContext("2d");let W,H;
+const size=()=>{W=c.width=Math.ceil(innerWidth/2);H=c.height=Math.ceil(innerHeight/2)};size();addEventListener("resize",size);
+let loud=0,power=0,prev=0,cut=0,seed=1,clock=0,clear=true;
+const rnd=n=>{const x=Math.sin(n*127.1+seed*311.7)*43758.5453;return x-Math.floor(x)};
+const col=(h,a,l=60)=>`hsla(${h},100%,${l}%,${Math.min(1,a)})`;
+function draw(t){
+  requestAnimationFrame(draw);if(t-prev<30)return;const dt=Math.min(60,t-prev);prev=t;
+  const F=window.FX,on=!audio.paused&&F&&$("fxon").checked,still=document.body.classList.contains("no-motion")||calm.matches;
+  let v=0;if(on){for(const n of F.w)v+=n*n;v=Math.min(1,Math.sqrt(v/F.w.length)*2.8)}
+  loud+=(v-loud)*(v>loud?.25:.08);power=Math.max(0,Math.min(1,power+(on?dt/600:-dt/1200)));
+  if(!power){if(!clear){g.clearRect(0,0,W,H);clear=true}return}
+  clear=false;g.clearRect(0,0,W,H);if(!still)clock+=dt/1000;
+  // cuts: the rig jumps to a new look on a beat, never more than 2.5 times a second
+  if(on&&!still&&F.flash>.7&&t-cut>400){cut=t;seed++}
+  const off=k=>document.body.classList.contains(k),hue=F?F.hue:200,R=Math.hypot(W,H);
+  g.globalCompositeOperation="source-over";
+  if(!off("no-back")){const k=level("smoke"),a=[.06,.11,.17,.24][k]*power*(.6+loud*.6);
+    for(let i=0;i<6+k*3;i++){const x=W*((i*.37+Math.sin(clock*.13+i)*.18+1)%1),y=H*(1-((i*.29+clock*.025)%1.1)),r=W*(.3+.2*((i*7)%5)/5);
+      const s=g.createRadialGradient(x,y,0,x,y,r);s.addColorStop(0,col(hue+i*25,a,78));s.addColorStop(1,col(hue+i*25,0,70));
+      g.fillStyle=s;g.fillRect(x-r,y-r,r*2,r*2)}}
+  g.globalCompositeOperation="lighter";
+  if(!off("no-beams")){const k=level("beams"),n=[5,9,14,22][k],a=[.12,.2,.3,.4][k]*power*(.55+loud*.6);
+    for(let i=0;i<n;i++){const top=i%3!=2,x=W*((i+.5)/n),y=top?-4:H+4,h=hue+(i%4)*80;
+      const aim=(top?1:-1)*Math.PI/2+(rnd(i)-.5)*1.5+Math.sin(clock*(.5+rnd(i+40))+i)*.35,w=.012+rnd(i+80)*.035;
+      const ex=x+Math.cos(aim)*R,ey=y+Math.sin(aim)*R,s=g.createLinearGradient(x,y,ex,ey);
+      s.addColorStop(0,col(h,a*1.6,80));s.addColorStop(.35,col(h,a));s.addColorStop(1,col(h,0));
+      for(const [wide,fill] of [[1,s],[.18,s]]){g.fillStyle=fill;g.beginPath();g.moveTo(x,y);
+        g.lineTo(x+Math.cos(aim-w*wide)*R,y+Math.sin(aim-w*wide)*R);g.lineTo(x+Math.cos(aim+w*wide)*R,y+Math.sin(aim+w*wide)*R);g.fill()}
+      const b=g.createRadialGradient(x,y,0,x,y,18+k*7);b.addColorStop(0,col(h,a*2.5,90));b.addColorStop(1,col(h,0));
+      g.fillStyle=b;g.fillRect(x-40,y-40,80,80)}}
+  if(!off("no-vig")){const k=level("vig"),a=[.3,.5,.75,1][k]*power*(.15+loud*.85),reach=[.2,.28,.36,.46][k]*(.6+loud*.4);
+    [[0,0],[W,0],[0,H],[W,H]].forEach(([x,y],i)=>{const r=R*reach,s=g.createRadialGradient(x,y,0,x,y,r),h=hue+i*90;
+      s.addColorStop(0,col(h,a,55));s.addColorStop(.5,col(h,a*.4));s.addColorStop(1,col(h,0));g.fillStyle=s;g.fillRect(0,0,W,H)})}
+}
+requestAnimationFrame(draw);
 })();
 </script>
 </body></html>
