@@ -1290,4 +1290,102 @@ function draw(t){
 requestAnimationFrame(draw);
 })();
 </script>
+<style>
+#scene{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+body.contrast #scene{display:none}
+#v-scene button{display:block;width:100%;text-align:left;margin:8px 0}
+</style>
+<canvas id="scene" aria-hidden="true"></canvas>
+<script>
+// extra themes, plus backdrops that react to music and touch
+(()=>{
+const el=(tag,props,parent)=>{const e=Object.assign(document.createElement(tag),props);parent&&parent.append(e);return e};
+const list=s=>s.split(",").map(x=>x.split(":"));
+const shine=(a,b)=>`linear-gradient(115deg,transparent 35%,#fff5 45%,transparent 55%),linear-gradient(160deg,${a},${b} 55%,${a})`;
+const added={};
+const add=(group,name,base,accent,glow,tag="")=>{themes[name]=[base,glow,tag];added[name]=accent;(groups[group]=groups[group]||[]).push(name)};
+const groups={};
+for(const [n,c,a] of list("Solid black:#000:#fff,Solid red:#7a0712:#ff8a94,Royal blue:#10267a:#9db8ff,Royal purple:#33106b:#cfaaff,Forest green:#0c3d20:#8df0ac,Teal:#064448:#7ff0ea,Burnt orange:#6e2a05:#ffb27a,Mustard:#5c4700:#ffd94d,Hot pink:#7d0a4c:#ff94cd,Maroon:#3d0714:#ff9aae,Navy:#07112e:#93b4ff,Olive:#333a0e:#d6e27a,Chocolate:#35190c:#e7b08a,Slate:#27303d:#c3d0e4"))add("Solid colours",n,c,a,"#0000","matte");
+add("Solid colours","Solid white","#fff","#111","#0000","light matte");
+for(const [n,c,a] of list("Ruby gloss:#3a0008:#ff5068,Sapphire gloss:#00143a:#5c9dff,Jade gloss:#002a1c:#3fe6a8,Amethyst gloss:#1f0636:#c48cff,Onyx gloss:#050505:#eee"))add("Gloss",n,shine("#000",c),a,"#ffffff40");
+for(const [n,c,a] of list("Black chrome:#4a4e55:#dfe4ea,Gold chrome:#b8922e:#ffe08a,Rose chrome:#b56f78:#ffc4cc,Blue chrome:#3f6fb5:#b5d4ff"))add("Shiny",n,`linear-gradient(180deg,#050505,${c} 30%,#fff8 49%,#050505 52%,${c} 82%,#050505)`,a,"#ffffff55");
+for(const [n,c,a] of list("Shiny red:#c4001d:#ff8c9a,Shiny blue:#0055d4:#8fc0ff,Shiny green:#00964a:#7dffb5,Shiny purple:#7a1fd0:#d9a8ff,Shiny orange:#d45a00:#ffc08a,Holographic:#0a8f9c:#ffb3f3"))add("Shiny colours",n,shine("#111",c),a,"#ffffff66");
+for(const [n,b] of list("Clear glass:#ffffff30,Frosted glass:#ffffff55,Smoked glass:#ffffff14"))add("Glass",n,`linear-gradient(115deg,transparent 20%,${b} 34%,transparent 46%,transparent 62%,${b} 70%,transparent 82%),linear-gradient(#24262a,#0c0d0f)`,"#eef1f5",b);
+for(const [n,c,a] of list("Matte red:#4a1b1f:#f09a9f,Matte green:#203326:#a8d5b3,Matte purple:#2d2440:#c3b2ea,Matte sand:#4a4030:#e5d3ab,Matte grey:#333:#ddd"))add("Matte",n,c,a,"#0000","matte");
+add("Minimal","Minimal black","#000","#fff","#0000","matte");
+const box=$("themes"),order=["Solid colours","Gloss","Shiny","Shiny colours","Glass","Matte","Minimal"];
+let filed=false;
+function file(){ // move theme buttons into their groups
+  const group=n=>{let d=[...box.querySelectorAll(":scope>details")].find(x=>x.firstChild.textContent==n);
+    if(!d){d=el("details",{},box);el("summary",{textContent:n},d);el("div",{className:"grid"},d)}return d.lastChild};
+  order.forEach(group);
+  const have=[...box.querySelectorAll("button")].map(b=>b.textContent);
+  for(const [g,names] of Object.entries(groups))for(const n of names){
+    let b=[...box.querySelectorAll("button")].find(x=>x.textContent==n);
+    if(!have.includes(n)){b=el("button",{onclick:()=>pickTheme(n)});el("i",{},b).style.background=themes[n][0];b.append(n)}
+    group(g).append(b)}
+  const white=[...box.querySelectorAll("button")].find(x=>x.textContent=="Minimal white");if(white)group("Minimal").prepend(white);
+}
+const apply=setTheme;
+setTheme=n=>{apply(n);file();const a=added[S.theme];
+  if(a){document.body.style.setProperty("--accent",a);document.body.style.setProperty("--on",themes[S.theme][2].includes("light")?"#fff":"#000")}
+  box.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b.textContent==S.theme))};
+
+// achievements use the longest streak, so an unlock is never lost
+const best=()=>{const d=(S.days||[]).map(x=>Math.round(new Date(x)/864e5)).sort((a,b)=>a-b);let n=0,m=0;d.forEach((v,i)=>{n=i&&v-d[i-1]==1?n+1:1;m=Math.max(m,n)});return m};
+const plays=()=>Object.values(S.plays||{});
+const goals={"Black hole":["Play 1,000 songs",()=>plays().reduce((a,b)=>a+b,0),1000],
+  "Inferno":["Listen for 100 hours",()=>Math.floor((S.secs||0)/3600),100],
+  "Diamond rain":["Listen 30 days in a row",best,30],
+  "Gold vortex":["Play one song 100 times",()=>Math.max(0,...plays()),100]};
+const open=["Off","Starfield","City lights","Ripple pond","Constellation","Aurora"];
+const won=n=>{const g=goals[n];if(!g)return true;if((S.won||{})[n])return true;if(g[1]()<g[2])return false;S.won={...S.won,[n]:1};saveS();return true};
+const sec=el("details",{id:"v-scene"},$("v-set"));el("summary",{textContent:"Live backdrops"},sec);
+const pane=el("div",{},sec);
+function menu(){pane.textContent="";el("small",{textContent:"Touch or drag the screen to play with them."},pane);
+  for(const n of [...open,...Object.keys(goals)]){const ok=won(n),g=goals[n];
+    const b=el("button",{textContent:ok?n:`🔒 ${n}: ${g[0]} (${g[1]()} of ${g[2]})`,disabled:!ok,onclick:()=>{S.scene=n;bits=[];saveS();menu()}},pane);
+    b.setAttribute("aria-pressed",(S.scene||"Off")==n)}}
+sec.firstChild.addEventListener("click",menu);
+
+const c=$("scene"),g=c.getContext("2d");let W,H,bits=[],touch=null,prev=0,t=0,kick=0;
+const size=()=>{W=c.width=Math.ceil(innerWidth/2);H=c.height=Math.ceil(innerHeight/2);bits=[]};size();addEventListener("resize",size);
+const R=Math.random,TAU=6.283,f=new Uint8Array(1024);
+const dot=(x,y,r,col)=>{g.fillStyle=col;g.beginPath();g.arc(x,y,Math.max(.1,r),0,TAU);g.fill()};
+const ring=(x,y)=>bits.push({x,y,r:2,a:1});
+addEventListener("pointerdown",e=>{touch={x:e.clientX/2,y:e.clientY/2};if(S.scene=="Ripple pond")ring(touch.x,touch.y)});
+addEventListener("pointermove",e=>{if(touch)touch={x:e.clientX/2,y:e.clientY/2}});
+["pointerup","pointercancel"].forEach(n=>addEventListener(n,()=>touch=null));
+const fill=(n,make)=>{while(bits.length<n)bits.push(make())};
+// flying towards you: used by the starfield and the special backdrops
+function swirl(v,spin,col,pull){fill(170,()=>({a:R()*TAU,d:R(),s:.5+R()}));
+  const cx=touch?touch.x:W/2,cy=touch?touch.y:H/2,m=Math.hypot(W,H)/1.5;
+  for(const p of bits){p.d+=pull*v*p.s*.006;p.a+=spin*(1.2-p.d);if(p.d>1)p.d=.02;if(p.d<0)p.d=1;
+    dot(cx+Math.cos(p.a)*p.d*m,cy+Math.sin(p.a)*p.d*m,p.d*2.5*p.s+kick*2,col(p))}}
+const scenes={
+  "Starfield":()=>swirl(1+kick*6,0,()=>"#fff",1),
+  "Black hole":()=>{swirl(1+kick*5,.03,p=>`hsl(${260+p.d*80} 100% 70%)`,-1);const x=touch?touch.x:W/2,y=touch?touch.y:H/2;dot(x,y,W*.12+kick*18,"#a855f7");dot(x,y,W*.1+kick*14,"#000")},
+  "Gold vortex":()=>swirl(1+kick*5,.05,p=>`hsl(45 100% ${40+p.s*30}%)`,1),
+  "Inferno":()=>{fill(150,()=>({x:R()*W,y:R()*H,s:.4+R()}));for(const p of bits){p.y-=p.s*(1.5+kick*9);p.x+=Math.sin(t*3+p.y*.05);
+    if(touch&&Math.hypot(p.x-touch.x,p.y-touch.y)<60)p.x+=(p.x-touch.x)*.1;if(p.y<0){p.y=H;p.x=R()*W}dot(p.x,p.y,p.s*4*p.y/H+kick*3,`hsla(${p.y/H*10+10*p.s} 100% 55%/${p.y/H})`)}},
+  "Diamond rain":()=>{fill(90,()=>({x:R()*W,y:R()*H,s:.5+R()}));for(const p of bits){p.y+=p.s*(1+kick*7);if(touch)p.x+=(touch.x-p.x)*.01;if(p.y>H){p.y=0;p.x=R()*W}
+    const r=p.s*4+kick*4;g.fillStyle=`hsl(${190+(p.x+t*60)%120} 100% ${70+kick*25}%)`;g.beginPath();g.moveTo(p.x,p.y-r*1.6);g.lineTo(p.x+r,p.y);g.lineTo(p.x,p.y+r*1.6);g.lineTo(p.x-r,p.y);g.fill()}},
+  "City lights":()=>{const w=W/12;for(let i=0;i<12;i++){const v=f[2+i*i*2]/255,h=H*(.14+((i*7)%5)*.04+v*.28);g.fillStyle="#0b0d16";g.fillRect(i*w+1,H-h,w-2,h);
+    for(let y=H-h+4,j=0;y<H-4;y+=9,j++)for(let k=0;k<2;k++){const near=touch&&Math.hypot(i*w-touch.x,y-touch.y)<50;g.fillStyle=near||((i*13+j*7+k*3)%10)/10<v?`hsl(${(i*30+t*20)%360} 100% 70%)`:"#222839";g.fillRect(i*w+4+k*w*.42,y,w*.28,4)}}},
+  "Ripple pond":()=>{if(kick>.9&&bits.length<20)ring(R()*W,R()*H);bits=bits.filter(p=>p.a>.02);for(const p of bits){p.r+=2+kick*4;p.a*=.96;g.strokeStyle=`hsla(${190+p.r} 100% 70%/${p.a})`;g.lineWidth=3;g.beginPath();g.arc(p.x,p.y,p.r,0,TAU);g.stroke()}},
+  "Constellation":()=>{fill(55,()=>({x:R()*W,y:R()*H,vx:R()-.5,vy:R()-.5}));g.lineWidth=1;bits.forEach((p,i)=>{p.x=(p.x+p.vx*(1+kick*6)+W)%W;p.y=(p.y+p.vy*(1+kick*6)+H)%H;
+    for(const q of [...bits.slice(i+1),...(touch?[touch]:[])]){const d=Math.hypot(p.x-q.x,p.y-q.y),m=45+kick*30;if(d<m){g.strokeStyle=`rgba(140,200,255,${1-d/m})`;g.beginPath();g.moveTo(p.x,p.y);g.lineTo(q.x,q.y);g.stroke()}}dot(p.x,p.y,1.5+kick*2,"#cfe6ff")})},
+  "Aurora":()=>{for(let k=0;k<4;k++){const v=f[3+k*25]/255,y=H*(.2+k*.14)+(touch?(touch.y-H/2)*.2:0),s=g.createLinearGradient(0,y-80,0,y+80);s.addColorStop(0,"#0000");s.addColorStop(.5,`hsla(${130+k*45} 100% 60%/${.18+v*.4})`);s.addColorStop(1,"#0000");
+    g.fillStyle=s;g.beginPath();for(let x=0;x<=W+10;x+=10)g.lineTo(x,y+Math.sin(x*.025+t+k*2)*(20+v*45)-50);for(let x=W+10;x>=0;x-=10)g.lineTo(x,y+Math.sin(x*.02+t*.7+k)*(20+v*45)+50);g.fill()}}
+};
+function draw(now2){requestAnimationFrame(draw);if(now2-prev<33)return;prev=now2;
+  const still=document.body.classList.contains("no-motion")||calm.matches,on=!audio.paused&&an;
+  f.fill(0);if(on)an.getByteFrequencyData(f.subarray(0,an.frequencyBinCount));
+  const bass=(f[1]+f[2]+f[3]+f[4])/1020,target=on&&$("fxon").checked&&!still?Math.max(0,bass-.35)*1.6:0;kick+=(target-kick)*(target>kick?.6:.12);
+  const s=scenes[S.scene];if(s&&still&&!c.dataset.still){c.dataset.still=1}else if(s&&still)return;else delete c.dataset.still;
+  if(!still)t+=.033;g.clearRect(0,0,W,H);s&&s()}
+requestAnimationFrame(draw);
+const wait=setInterval(()=>{if(!box.querySelector("button"))return;clearInterval(wait);setTheme(S.theme);menu()},200);
+})();
+</script>
 </body></html>
