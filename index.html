@@ -737,7 +737,6 @@ av.setAttribute("aria-label","Change profile picture");
 av.innerHTML='<span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l2 3h4v13H3V7h4zm3 5a4.5 4.5 0 100 9 4.5 4.5 0 000-9z"/></svg></span>';
 const name=el("input",{className:"field",placeholder:"Your name",maxLength:20},el("label",{textContent:"Name"},account));
 name.onchange=()=>{acc().name=name.value.trim();saveS();refresh()};
-el("p",{innerHTML:"<small>Version 8</small>"},sets);
 
 const wait=setInterval(()=>{if(!$("themes").querySelector("button"))return;clearInterval(wait);
   name.value=acc().name;bg(av,acc().pic);render();show("home")},100);
@@ -799,7 +798,6 @@ navB.forEach((b,i)=>b.addEventListener("click",()=>{if(i==at)return;const dir=i>
   [...$(ids[i]).children].forEach((c,n)=>{if(!calm.matches)c.animate([{opacity:0,transform:`translateX(${dir*100}%)`},{opacity:1,transform:"none"}],{duration:420,delay:n*60,easing:"cubic-bezier(.2,.8,.2,1)",fill:"backwards"})})}));
 window.swipePage=n=>navB[at+n]?.click();
 
-document.querySelectorAll("#v-set small").forEach(x=>{if(x.textContent=="Version 8")x.textContent="Version 9"});
 })();
 </script>
 <script>
@@ -981,7 +979,6 @@ const draw=render;render=()=>{
   const all=(S.lists["My songs"]||[]).filter(i=>tracks[i]);S.lists["My songs"]=all.concat(Object.keys(tracks).filter(i=>!all.includes(i)));
   if(!S.lists[S.cur])S.cur="My songs";draw();paint()};
 [...document.querySelector("nav").children][1].addEventListener("click",()=>{view=null;paint()});
-document.querySelectorAll("#v-set small").forEach(x=>{if(x.textContent=="Version 9")x.textContent="Version 11"});
 paint();
 })();
 </script>
@@ -1483,6 +1480,100 @@ addEventListener("touchend",e=>{if(e.touches.length)return;const n=fingers;finge
   if(Math.abs(x)>60&&Math.abs(x)>Math.abs(y))run(x<0?"left":"right");else if(y<-60)run("up")});
 addEventListener("devicemotion",e=>{const a=e.acceleration;if(a&&Math.hypot(a.x,a.y,a.z)>18&&Date.now()-shook>1500){shook=Date.now();run("shake")}});
 const wait=setInterval(()=>{if(!$("themes").querySelector("button"))return;clearInterval(wait);apply();menu()},220);
+})();
+</script>
+<style>
+#v-friends textarea{width:100%;min-height:76px;border-radius:12px;padding:10px;border:1px solid #fff4;background:#000;color:#fff;font:16px monospace;word-break:break-all}
+#v-friends details,#v-notes details{margin:6px 0}
+#v-friends summary,#v-notes summary{padding:8px 0;cursor:pointer}
+#v-notes ul{list-style:disc;padding-left:20px}#v-notes li{display:list-item;padding:3px 0}
+html body nav button{padding-inline:8px}
+</style>
+<script>
+// ---- PATCH NOTES: add each new update to the TOP of this list ----
+const PATCHES=[
+["v1.0",{
+"New in this release":["Friends tab: add friends and see their playlists and liked songs","Patch notes in Settings"],
+"Music":["Add songs from your device","Playlists: create, rename, delete, sort, shuffle and give them pictures","Select several songs at once","Favourites and search","Song pictures and lyrics","Shuffle, repeat and sleep timer","Picks up the last song where you left off"],
+"Sound":["Equalizer with presets and bass boost","Bass, treble, left or right, echo and speed controls"],
+"Looks":["Intro animation and sound","Spinning record player","Lots of themes","Live backdrops that react to music and touch","Beat lights, smoke, beams, glow and sparkles with brightness settings","Adjust size, layout and colours"],
+"Accounts and stats":["Multiple accounts with names and pictures","Save and restore backups","Listening stats, top songs, streaks and achievements"],
+"Controls and accessibility":["Swipes, taps and other gestures you can change","Reduce motion, high contrast, larger text and calm mode"]}]
+];
+(()=>{
+const el=(tag,props,parent)=>{const e=Object.assign(document.createElement(tag),props);parent&&parent.append(e);return e};
+
+// patch notes
+const notes=el("details",{id:"v-notes"},$("v-set"));el("summary",{textContent:"Patch notes"},notes);
+PATCHES.forEach(([v,groups],i)=>{const d=el("details",{open:!i},notes);el("summary",{textContent:v},d);
+  for(const [g,items] of Object.entries(groups)){el("h3",{textContent:g},d);const u=el("ul",{},d);items.forEach(t=>el("li",{textContent:t},u))}});
+
+// friends
+const main=document.querySelector("main"),nav=document.querySelector("nav"),page=el("div",{id:"v-friends",hidden:true},main);
+const tab=el("button",{textContent:"Friends"});tab.setAttribute("aria-pressed","false");nav.insertBefore(tab,nav.lastElementChild);
+const others=[...nav.children].filter(b=>b!=tab);
+tab.onclick=()=>{["v-home","v-library","v-stats","v-set"].forEach(i=>$(i).hidden=true);others.forEach(b=>b.setAttribute("aria-pressed","false"));
+  page.hidden=false;tab.setAttribute("aria-pressed","true");scrollTo(0,0);draw()};
+others.forEach(b=>b.addEventListener("click",()=>{page.hidden=true;tab.setAttribute("aria-pressed","false")}));
+window.swipePage=n=>{const b=[...nav.children];b[b.findIndex(x=>x.getAttribute("aria-pressed")=="true")+n]?.click()};
+
+let open=null,note="",code="",accounts={};
+const text=(v,n)=>String(v??"").slice(0,n);
+const card=s=>({id:s.aid,name:(s.acc&&s.acc.name)||"Unnamed",
+  lists:Object.entries(s.lists||{}).filter(([n])=>n!="My songs").map(([n,ids])=>[n,ids.filter(i=>tracks[i]).map(i=>tracks[i].name)]),
+  liked:Object.keys(s.fav||{}).filter(i=>s.fav[i]&&tracks[i]).map(i=>tracks[i].name)});
+const pack=o=>{let b="";new TextEncoder().encode(JSON.stringify(o)).forEach(c=>b+=String.fromCharCode(c));return "CWF1."+btoa(b)};
+const unpack=c=>{c=c.replace(/\s/g,"");if(!c.startsWith("CWF1."))throw 0;
+  const o=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(c.slice(5)),x=>x.charCodeAt(0))));
+  if(!o.id||!Array.isArray(o.lists)||!Array.isArray(o.liked))throw 0;
+  const songs=a=>a.slice(0,2000).map(x=>text(x,200));
+  return{id:text(o.id,40),name:text(o.name,20)||"Unnamed",lists:o.lists.slice(0,200).map(([n,s])=>[text(n,40),songs(s)]),liked:songs(o.liked)}};
+const myId=()=>{if(!S.aid){S.aid=Date.now().toString(36)+Math.random().toString(36).slice(2,6);saveS()}return S.aid};
+const friends=()=>S.friends||(S.friends=[]);
+const info=f=>f.local?(accounts[f.id]?card(accounts[f.id]):null):f;
+
+function songList(names,parent){const u=el("ul",{},parent);
+  if(!names.length)el("li",{textContent:"No songs here yet."},u);
+  names.forEach(n=>{const [a,t]=parts(n),li=el("li",{},u),id=Object.keys(tracks).find(i=>tracks[i].name==n);
+    const b=el("button",{className:"t",textContent:t,disabled:!id,onclick:()=>start(id,"My songs")},li);
+    el("small",{textContent:id?a:a+" (not on this device)"},b)})}
+
+async function draw(){
+  if(db)accounts=await req(store("state").get("accounts"))||{};
+  page.textContent="";const f=friends().find(x=>x.id==open),head=el("div",{className:"head"},page);
+  if(f){const d=info(f),back=el("button",{className:"round",textContent:"‹",onclick:()=>{open=null;draw()}},head);back.setAttribute("aria-label","Back to friends");
+    el("h2",{textContent:d?d.name:f.name},head);
+    if(!d)el("p",{textContent:"That account was deleted from this device."},page);
+    else{el("h3",{textContent:"Liked songs"},page);songList(d.liked,page);
+      el("h3",{textContent:"Playlists"},page);if(!d.lists.length)el("p",{textContent:"No playlists yet."},page);
+      d.lists.forEach(([n,s])=>{const box=el("details",{},page);el("summary",{textContent:n+" ("+s.length+")"},box);songList(s,box)});
+      if(!f.local)el("p",{},page).append(el("small",{textContent:"This is what they had when they made their code. Ask for a new one to update it."}))}
+    el("button",{textContent:"Remove friend",onclick:()=>{S.friends=friends().filter(x=>x!=f);open=null;saveS();draw()}},page);return}
+
+  el("h2",{textContent:"Friends"},head);
+  const u=el("ul",{},page);if(!friends().length)el("li",{textContent:"No friends yet. Paste a friend's code below."},u);
+  friends().forEach(x=>{const d=info(x),li=el("li",{},u);el("button",{className:"t",textContent:d?d.name:x.name,onclick:()=>{open=x.id;draw()}},li)});
+
+  const local=Object.entries(accounts).filter(([id])=>!friends().some(x=>x.id==id));
+  if(local.length){el("h3",{textContent:"On this device"},page);const l=el("ul",{},page);
+    local.forEach(([id,s])=>{const li=el("li",{},l),name=card(s).name;el("span",{className:"t",textContent:name},li);
+      el("button",{textContent:"Add friend",onclick:()=>{friends().push({id,name,local:true});saveS();draw()}},li)})}
+
+  el("h3",{textContent:"Add a friend"},page);
+  const box=el("textarea",{placeholder:"Paste their friend code"},page);box.setAttribute("aria-label","Friend code");
+  el("div",{className:"row"},page).append(el("button",{textContent:"Add friend",onclick:()=>{
+    let c;try{c=unpack(box.value)}catch(e){note="That code didn't work. Copy the whole thing and try again.";return draw()}
+    if(c.id==myId()){note="That's your own code.";return draw()}
+    const had=friends().some(x=>x.id==c.id);S.friends=friends().filter(x=>x.id!=c.id).concat(c);
+    note=(had?"Updated ":"Added ")+c.name+".";saveS();draw()}}));
+
+  el("h3",{textContent:"Your friend code"},page);
+  el("small",{textContent:"Send this to a friend. It shares your name, playlists and liked songs (names only, not the audio). Set your name in Settings, under Account."},page);
+  el("div",{className:"row"},page).append(el("button",{textContent:"Copy my code",onclick:async()=>{myId();code=pack(card(S));
+    try{await navigator.clipboard.writeText(code);note="Code copied.";code=""}catch(e){note="Press and hold the code below to copy it."}draw()}}));
+  if(code)el("textarea",{value:code,readOnly:true},page).setAttribute("aria-label","Your friend code");
+  const m=el("small",{textContent:note},page);m.setAttribute("role","status");note="";
+}
 })();
 </script>
 </body></html>
