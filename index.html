@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Glass Player</title>
+<title>Chromewave</title>
 <style>
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:#0f1115;color:#fff;font:15px/1.35 -apple-system,"Segoe UI",system-ui,sans-serif;color-scheme:dark}
@@ -72,7 +72,27 @@ meter{width:100%;height:14px}
 #lyrics{height:180px;overflow:auto;position:relative;text-align:center;margin:12px 0;white-space:pre-wrap}
 #lyrics p{margin:8px 0;opacity:.45}#lyrics p.cur{opacity:1;font-size:18px;font-weight:700}
 textarea{width:100%;height:120px;background:#000a;color:#fff;border:1px solid #fff4;border-radius:12px;padding:8px}
+</style><style>html{background:#000}
+#splash{position:fixed;inset:0;z-index:60;background:#000;display:grid;place-items:center;overflow:hidden;animation:out .4s 2.7s forwards}
+#splash>div{display:grid;justify-items:center;gap:14px;font-size:30px;font-weight:700;color:#fff;animation:slide 2.8s cubic-bezier(.7,0,.2,1) both}
+#splash svg{width:130px;filter:drop-shadow(0 0 30px #8a6fd8)}
+@keyframes slide{0%{transform:translateX(-100vw) skewX(-12deg)}30%,70%{transform:none}100%{transform:translateX(100vw) skewX(-12deg)}}
+@keyframes out{to{opacity:0;visibility:hidden}}
+@media(prefers-reduced-motion:reduce){#splash>div{animation:none!important}}
+.ava.edit{position:relative;display:block;padding:0;width:64px!important;height:64px!important;border-radius:50%!important;background-size:cover!important}
+.edit span{position:absolute;right:-4px;bottom:-4px;background:#fff;color:#000;border-radius:50%;padding:5px}.edit span svg{width:14px;height:14px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}.tiles div{padding:14px;border-radius:16px;background:#8882;overflow-wrap:anywhere}.tiles b{font-size:22px}
+#v-stats ol{list-style:none;padding:0;margin:0}#v-stats ol>li{justify-content:space-between;flex-wrap:nowrap}.rank{width:20px;flex:none}
+#more>summary{list-style:none;text-align:center;font-size:24px}
+
+#splash{background:linear-gradient(115deg,transparent 30%,#fff9 41%,transparent 47%,transparent 62%,#fff4 66%,transparent 72%),linear-gradient(180deg,#000,#3a3d42 30%,#d9dde2 49%,#000 51%,#15171a 75%,#6b7077)}
+#splash>div{padding:28px 34px;border-radius:32px;background:#000d;border:1px solid #fff8;box-shadow:0 0 50px #000,inset 0 1px #fff9}
+#splash svg{width:160px;filter:drop-shadow(0 0 14px #fff6)}
+#splash rect{transform-origin:50% 50%;animation:wv .45s ease-in-out 6 alternate}
+@keyframes wv{to{transform:scaleY(.45)}}
+@media(prefers-reduced-motion:reduce){#splash rect{animation:none}}
 </style></head><body>
+<div id="splash" aria-hidden="true"><div><svg viewBox="0 0 100 100"><defs><linearGradient id="lg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="100"><stop offset="0" stop-color="#fff"/><stop offset="0.42" stop-color="#c9ced4"/><stop offset="0.5" stop-color="#4a4f57"/><stop offset="0.56" stop-color="#8d939c"/><stop offset="0.8" stop-color="#fff"/><stop offset="1" stop-color="#7b8189"/></linearGradient></defs><rect x="6" y="39.0" width="8" height="22" rx="4" fill="url(#lg)" style="animation-delay:0.0s"/><rect x="19" y="28.0" width="8" height="44" rx="4" fill="url(#lg)" style="animation-delay:0.07s"/><rect x="32" y="15.0" width="8" height="70" rx="4" fill="url(#lg)" style="animation-delay:0.14s"/><rect x="45" y="3.0" width="8" height="94" rx="4" fill="url(#lg)" style="animation-delay:0.21000000000000002s"/><rect x="58" y="21.0" width="8" height="58" rx="4" fill="url(#lg)" style="animation-delay:0.28s"/><rect x="71" y="10.0" width="8" height="80" rx="4" fill="url(#lg)" style="animation-delay:0.35000000000000003s"/><rect x="84" y="32.0" width="8" height="36" rx="4" fill="url(#lg)" style="animation-delay:0.42000000000000004s"/></svg><b>Chromewave</b></div></div>
 <div id="fx"></div>
 <main>
 <div id="v-songs">
@@ -397,21 +417,8 @@ setupAudio=()=>{setup();if(!an||boost)return;boost=ctx.createBiquadFilter();boos
   const comp=ctx.createDynamicsCompressor();an.disconnect();an.connect(boost);boost.connect(comp);window.fader=ctx.createGain();comp.connect(fader);fader.connect(ctx.destination);setBoost()};
 boostB.onclick=()=>{on=!on;setBoost()};setBoost();
 
-const AUTO=["Top 25","Recently played"],all=()=>Object.keys(tracks);
-const charts=()=>{const p=S.plays||{};
-  S.lists["Top 25"]=all().filter(i=>p[i]).sort((a,b)=>p[b]-p[a]).slice(0,25);
-  S.lists["Recently played"]=(S.recent||[]).filter(i=>tracks[i]).slice(0,25)};
-const open=n=>{charts();S.cur=n;saveS();render();tabs[0].click()};
-const lib=el("div",{className:"row"},$("v-lib"));
-const shuffled=()=>{const a=all();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
-const need=()=>all().length||($("msg2").textContent="Add some songs first.",0);
-AUTO.forEach(n=>el("button",{textContent:n,onclick:()=>open(n)},lib));
-el("button",{textContent:"Random mix",onclick:()=>{if(!need())return;S.lists["Random mix"]=shuffled().slice(0,25);open("Random mix");start(S.lists[S.cur][0],S.cur)}},lib);
-el("button",{textContent:"Surprise me",onclick:()=>{if(!need())return;const id=shuffled()[0],names=Object.keys(themes);
-  pickTheme(names[Math.floor(Math.random()*names.length)]);S.lists["Random mix"]=shuffled();start(id,"Random mix")}},lib);
-document.addEventListener("change",e=>{if(e.target.id=="files"&&AUTO.includes(S.cur))S.cur=Object.keys(S.lists).find(n=>!AUTO.includes(n))},true);
 let last="";
-audio.addEventListener("play",()=>{if(last==now)return;last=now;S.recent=[now,...(S.recent||[]).filter(i=>i!=now)].slice(0,50);charts();saveS();if(AUTO.includes(S.cur))render()});
+audio.addEventListener("play",()=>{if(last==now)return;last=now;S.recent=[now,...(S.recent||[]).filter(i=>i!=now)].slice(0,50);saveS()});
 
 // stage lights; full flashes are limited to under 3 per second
 let beat=0,flash=0,avg=0,hue=200,bass=0;
@@ -661,10 +668,10 @@ const find=el("input",{className:"field",type:"search",placeholder:"Search your 
 const found=el("ul",{},lib),rest=el("div",{},lib),h=el("h2",{textContent:"Playlists"},rest),grid=el("div",{className:"cards"},rest);
 rest.append($("v-lib"),$("v-songs"));$("v-lib").hidden=$("v-songs").hidden=false;$("v-lib").querySelector("h2").remove();
 el("button",{textContent:"Change playlist picture",onclick:()=>pick(u=>{(S.pics=S.pics||{})[S.cur]=u;saveS();render()})},$("ren").parentElement);
-const views={home,library:lib,set:sets},btns={};
+const stats=el("div",{id:"v-stats",hidden:true},main),views={home,library:lib,stats,set:sets},btns={};
 const show=v=>{for(const k in views){views[k].hidden=k!=v;btns[k].setAttribute("aria-pressed",k==v)}refresh()};
 tabs.forEach(b=>b.remove());tabs[0].onclick=()=>show("library");
-for(const [k,n] of [["home","Home"],["library","Your library"],["set","Settings"]])btns[k]=el("button",{textContent:n,onclick:()=>show(k)},nav);
+for(const [k,n] of [["home","Home"],["library","Library"],["stats","Stats"],["set","Settings"]])btns[k]=el("button",{textContent:n,onclick:()=>show(k)},nav);
 
 const row=(id,list,parent)=>{const t=tracks[id],[a,n]=parts(t.name),li=el("li",{},parent),art=el("div",{className:"art",textContent:n[0]},li);
   if(t.art){art.classList.add("has");bg(art,t.art)}
@@ -675,13 +682,30 @@ function search(){const q=find.value.trim().toLowerCase();found.textContent="";r
   const hits=Object.keys(tracks).filter(i=>tracks[i].name.toLowerCase().includes(q));
   hits.forEach(i=>row(i,Object.keys(S.lists).find(n=>S.lists[n].includes(i))||S.cur,found));if(!hits.length)el("li",{textContent:"No songs match that."},found)}
 find.oninput=search;
-function refresh(){
-  home.textContent="";const top=el("div",{className:"row"},home),av=el("div",{className:"ava"},top);bg(av,acc().pic);
-  el("h2",{textContent:acc().name?"Hi, "+acc().name:"Home"},top);
-  el("h3",{textContent:"Recently played"},home);const ul=el("ul",{},home),rec=(S.recent||[]).filter(i=>tracks[i]).slice(0,6);
-  rec.forEach(i=>row(i,Object.keys(S.lists).find(n=>S.lists[n].includes(i))||S.cur,ul));if(!rec.length)el("li",{textContent:"Songs you play will show here. Add some in Your library."},ul);
-  el("h3",{textContent:"Your playlists"},home);const g1=el("div",{className:"cards"},home);
-  grid.textContent="";Object.keys(S.lists).forEach(n=>{card(n,grid);if(!AUTO.includes(n))card(n,g1)});search()}
+const top1=el("div",{className:"head"},home),av0=el("div",{className:"ava"},top1),hi=el("h2",{},top1);
+const add=el("button",{className:"round",textContent:"+",onclick:()=>{S.cur="My songs";$("files").click()}},top1);add.setAttribute("aria-label","Add songs from your device");
+home.append(find);const all=el("ul",{},home);found.remove();
+function search(){const q=find.value.trim().toLowerCase();all.textContent="";
+  const ids=(S.lists["My songs"]||[]).filter(i=>tracks[i]&&tracks[i].name.toLowerCase().includes(q));
+  ids.forEach(id=>{row(id,"My songs",all);const b=el("button",{className:"i round",textContent:"⋯",onclick:()=>window.songMenu(id,"My songs")},all.lastChild);b.setAttribute("aria-label","Song options")});
+  if(!ids.length)el("li",{textContent:q?"No songs match that.":"Tap + to add your songs."},all)}
+find.oninput=search;
+const most=o=>Object.entries(o).sort((a,b)=>b[1]-a[1]);
+function drawStats(){stats.textContent="";el("h2",{textContent:"Listening stats"},stats);
+  const plays=S.plays||{},artists={};for(const id in plays)if(tracks[id]){const a=parts(tracks[id].name)[0];artists[a]=(artists[a]||0)+plays[id]}
+  const box=el("div",{className:"tiles"},stats);
+  [["Minutes listened",Math.floor((S.secs||0)/60)],["Songs played",Object.values(plays).reduce((a,b)=>a+b,0)],["Top artist",most(artists)[0]?.[0]||"None yet"],["Favourites",Object.keys(S.fav||{}).filter(i=>S.fav[i]&&tracks[i]).length]]
+    .forEach(([k,v])=>{const d=el("div",{},box);el("b",{textContent:v},d);el("small",{textContent:k},d)});
+  el("h3",{textContent:"Top playlists"},stats);const pl=el("ol",{},stats);
+  most(S.listSecs||{}).filter(([n])=>n!="My songs"&&S.lists[n]).slice(0,5).forEach(([n,v])=>{const li=el("li",{},pl);el("span",{textContent:n},li);el("small",{textContent:Math.floor(v/60)+" min"},li)});
+  if(!pl.children.length)el("p",{textContent:"Play one of your playlists and it will show here."},pl);
+  el("h3",{textContent:"Top 25 songs"},stats);const ol=el("ol",{},stats);
+  most(plays).filter(([i])=>tracks[i]).slice(0,25).forEach(([id,n],k)=>{row(id,"My songs",ol);el("small",{textContent:n+(n==1?" play":" plays")},ol.lastChild);ol.lastChild.prepend(el("b",{textContent:k+1,className:"rank"}))});
+  if(!ol.children.length)el("p",{textContent:"Play some songs to build your top 25."},ol)}
+function refresh(){bg(av0,acc().pic);hi.textContent=acc().name?"Hi, "+acc().name:"Your songs";search();if(!stats.hidden)drawStats()}
+let tick=0;
+audio.addEventListener("timeupdate",()=>{const t=Date.now(),d=(t-tick)/1000;tick=t;if(audio.paused||d>2)return;
+  S.secs=(S.secs||0)+d;if(playing){(S.listSecs=S.listSecs||{})[playing]=(S.listSecs[playing]||0)+d}});
 const draw=render;
 render=()=>{draw();[...$("songs").children].forEach((li,i)=>{const id=S.lists[S.cur][i];el("button",{textContent:"Change picture",onclick:()=>pick(async u=>{tracks[id].art=u;await save("tracks",tracks[id]);render()})},li.querySelector(".more"))});refresh()};
 audio.addEventListener("playing",refresh);
@@ -694,31 +718,15 @@ others.forEach(e=>fxs.append(e));
 el("p",{textContent:"Equalizer"},music);music.append(...[...$("v-eq").children].filter(e=>e.tagName!="H2"),$("boostrow")||"");
 const covers=[...fxs.querySelectorAll("label")].find(l=>l.textContent.includes("album covers"));if(covers)music.append(covers);
 
-const av=el("div",{className:"ava"},account);
-el("button",{textContent:"Change profile picture",onclick:()=>pick(u=>{acc().pic=u;saveS();bg(av,u);refresh()})},account);
+const av=el("button",{className:"ava edit",onclick:()=>pick(u=>{acc().pic=u;saveS();bg(av,u);refresh()})},account);
+av.setAttribute("aria-label","Change profile picture");
+av.innerHTML='<span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l2 3h4v13H3V7h4zm3 5a4.5 4.5 0 100 9 4.5 4.5 0 000-9z"/></svg></span>';
 const name=el("input",{className:"field",placeholder:"Your name",maxLength:20},el("label",{textContent:"Name"},account));
-const pin=el("input",{className:"field",type:"password",inputMode:"numeric",maxLength:4,placeholder:"4 digits"},el("label",{textContent:"PIN"},account));
-const msg=el("p",{},account);msg.setAttribute("role","status");
-const hash=async v=>[...new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode("glass"+v)))].join(".");
-el("button",{textContent:"Save account",onclick:async()=>{if(pin.value&&!/^\d{4}$/.test(pin.value))return msg.textContent="The PIN needs 4 digits.";
-  acc().name=name.value.trim();if(pin.value)acc().pin=await hash(pin.value);pin.value="";saveS();refresh();msg.textContent="Account saved."}},account);
-el("button",{textContent:"Remove PIN",onclick:()=>{acc().pin="";saveS();msg.textContent="PIN removed."}},account);
-el("p",{innerHTML:"<small>Your account lives only in this browser. The PIN keeps casual visitors out but does not encrypt anything. If you forget it, clearing this site's data resets it and also deletes your songs.</small>"},account);
+name.onchange=()=>{acc().name=name.value.trim();saveS();refresh()};
 el("p",{innerHTML:"<small>Version 8</small>"},sets);
 
-// intro
-const intro=el("div",{id:"intro"},document.body);
-["#0ff","#f0f","#3f6","#fc0"].forEach((c,i)=>{const b=el("i",{},intro);b.style.cssText=`left:${12+i*25}%;color:${c};animation-delay:-${i*.7}s`;if(calm.matches)b.style.animation="none"});
-el("h1",{textContent:"Glass Player"},intro);const hello=el("p",{textContent:"Loading…"},intro);
-const code=el("input",{className:"field",type:"password",inputMode:"numeric",maxLength:4,placeholder:"Enter your PIN",hidden:true},intro);code.setAttribute("aria-label","PIN");
-const go=el("button",{textContent:"Enter the show",disabled:true},intro);
 const wait=setInterval(()=>{if(!$("themes").querySelector("button"))return;clearInterval(wait);
-  go.disabled=false;hello.textContent=acc().name?"Welcome back, "+acc().name:"Welcome";code.hidden=!acc().pin;name.value=acc().name;bg(av,acc().pic);render();show("home")},100);
-go.onclick=async()=>{if(acc().pin&&await hash(code.value)!=acc().pin){hello.textContent="Wrong PIN. Try again.";code.value="";return}
-  const p=S.plays||{},best=Object.keys(tracks).filter(i=>p[i]).sort((a,b)=>p[b]-p[a])[0];
-  if(best){start(best,Object.keys(S.lists).find(n=>S.lists[n].includes(best))||S.cur);hello.textContent="Your most played: "+parts(tracks[best].name)[1]}
-  go.hidden=code.hidden=true;};
-code.onkeydown=e=>{if(e.key=="Enter")go.click()};
+  name.value=acc().name;bg(av,acc().pic);render();show("home")},100);
 })();
 </script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&display=swap">
@@ -770,23 +778,11 @@ addEventListener("click",e=>{const t=target(e);if(!t||pass||e.target.closest("#m
   const hit=e.target.closest("button");tap={t,id:setTimeout(()=>{tap=null;if(hit){pass=true;hit.click();pass=false}},280)}},true);
 
 // pages slide in, by tab or by swipe
-const ids=["v-home","v-library","v-set"],navB=[...document.querySelector("nav").children];let at=0;
+const ids=["v-home","v-library","v-stats","v-set"],navB=[...document.querySelector("nav").children];let at=0;
 navB.forEach((b,i)=>b.addEventListener("click",()=>{if(i==at)return;const dir=i>at?1:-1;at=i;
   [...$(ids[i]).children].forEach((c,n)=>{if(!calm.matches)c.animate([{opacity:0,transform:`translateX(${dir*100}%)`},{opacity:1,transform:"none"}],{duration:420,delay:n*60,easing:"cubic-bezier(.2,.8,.2,1)",fill:"backwards"})})}));
 window.swipePage=n=>navB[at+n]?.click();
 
-// intro: song fades in, correct PIN goes straight in, screen morphs into the app
-const intro=$("intro");if(!intro)return;
-const code=intro.querySelector("input"),go=intro.querySelector("button");
-const enter=go.onclick;let busy=false;
-go.onclick=async()=>{if(busy)return;busy=true;await enter();busy=false;if(!go.hidden)return;
-  if(window.fader){const g=fader.gain,t=ctx.currentTime;g.cancelScheduledValues(t);g.setValueAtTime(.001,t);g.linearRampToValueAtTime(1,t+5)}
-  setTimeout(()=>{if(calm.matches)return;
-    intro.animate([{clipPath:"circle(150% at 50% 50%)",filter:"blur(0)"},{clipPath:"circle(0% at 50% 92%)",filter:"blur(14px)"}],{duration:900,easing:"ease-in-out",fill:"forwards"});
-    document.querySelector("main").animate([{transform:"scale(1.15)",filter:"blur(18px)"},{transform:"none",filter:"blur(0)"}],{duration:1100,easing:"ease-out"})},900);
-  setTimeout(()=>intro.remove(),2000)};
-code.oninput=()=>{if(code.value.length==4)go.click()};
-new MutationObserver(()=>{go.style.display=code.hidden?"":"none"}).observe(code,{attributes:true});
 document.querySelectorAll("#v-set small").forEach(x=>{if(x.textContent=="Version 8")x.textContent="Version 9"});
 })();
 </script>
@@ -826,10 +822,8 @@ html body #sheet button.main{background:var(--accent,#7cc7ff);color:var(--on,#00
 <script>
 (()=>{
 const el=(tag,props,parent)=>{const e=Object.assign(document.createElement(tag),props);parent&&parent.append(e);return e};
-const AUTO=["Top 25","Recently played","Random mix"];
+const AUTO=["My songs"];
 const lib=$("v-library"),host=lib.lastElementChild,page=el("div",{id:"pl"},host),find=lib.querySelector("input");
-const oldBtn=n=>[...$("v-lib").querySelectorAll("button")].find(b=>b.textContent==n);
-const mixB=oldBtn("Random mix"),surpriseB=oldBtn("Surprise me");
 let view=null,favOnly=false;
 const say=m=>{$("toast").textContent=m;$("toast").style.opacity=1;clearTimeout(say.t);say.t=setTimeout(()=>$("toast").style.opacity=0,1600)};
 const count=n=>n+(n==1?" song":" songs");
@@ -878,13 +872,12 @@ function rename(n){
   item(box,"Cancel",close);
 }
 function remove(n){
-  if(mine().length<2)return say("Keep at least one playlist");
-  menu('Delete "'+n+'"? Songs stay on your device.',[["Yes, delete it",()=>{delete S.lists[n];if(S.pics)delete S.pics[n];if(S.cur==n)S.cur=mine()[0];view=null;done()}],["Cancel",()=>{}]]);
+  menu('Delete "'+n+'"? Songs stay on your device.',[["Yes, delete it",()=>{delete S.lists[n];if(S.pics)delete S.pics[n];if(S.cur==n)S.cur="My songs";view=null;done()}],["Cancel",()=>{}]]);
 }
 const playAll=n=>{const l=S.lists[n];if(!l.length)return say("This playlist is empty");start(l[0],n)};
 const sortBy=(n,by)=>{const part=i=>parts(tracks[i].name)[by=="Artist"?0:1],p=S.plays||{};
   S.lists[n].sort(by=="Most played"?(a,b)=>(p[b]||0)-(p[a]||0):(a,b)=>part(a).localeCompare(part(b)));done()};
-const importSongs=n=>{if(n){S.cur=n}else if(AUTO.includes(S.cur))S.cur=mine()[0];$("files").click()};
+const importSongs=n=>{if(n){S.cur=n}else S.cur="My songs";$("files").click()};
 function options(n){
   const auto=AUTO.includes(n);
   menu(n,[["Play",()=>playAll(n)],
@@ -905,7 +898,9 @@ function songMenu(id,n){
       menu("Add to",[...others.map(m=>[m,()=>{S.lists[m].push(id);done();say("Added to "+m)}]),["+ New playlist",()=>editor()]])}],
     !auto&&i>0&&["Move up",()=>{[l[i-1],l[i]]=[l[i],l[i-1]];done()}],
     ["Change picture",()=>pickImage(async u=>{tracks[id].art=u;await save("tracks",tracks[id]);render()})],
-    !auto&&["Remove from this playlist",()=>{l.splice(i,1);done()}]]);
+    !auto&&["Remove from this playlist",()=>{l.splice(i,1);done()}],
+    auto&&["Delete song",()=>menu("Delete this song from the player?",[["Yes, delete it",async()=>{if(now==id){audio.pause();now=null}
+      delete tracks[id];for(const k in S.lists)S.lists[k]=S.lists[k].filter(x=>x!=id);if(db)await req(store("tracks","readwrite").delete(id));done()}],["Cancel",()=>{}]])]]);
 }
 // tap opens, press and hold shows the menu
 function holdable(b,tap,hold){let t,held=false,x,y;
@@ -921,10 +916,10 @@ function paint(){
   const head=el("div",{className:"head"},page);
   if(!view){
     el("h2",{textContent:"Playlists"},head);
-    const plus=el("button",{className:"round",textContent:"+",onclick:()=>menu("Create",[["New playlist",()=>editor()],["Import songs from device",()=>importSongs()],
-      ["Random mix",()=>{mixB.click();if(S.lists["Random mix"])go("Random mix")}],["Surprise me",()=>surpriseB.click()]])},head);plus.setAttribute("aria-label","Create or add");
+    const plus=el("button",{className:"round",textContent:"+",onclick:()=>editor()},head);plus.setAttribute("aria-label","New playlist");
     const ul=el("ul",{},page);
-    [...mine(),...["Top 25","Random mix"].filter(n=>(S.lists[n]||[]).length)].forEach(n=>{const li=el("li",{},ul),b=el("button",{className:"plain"},li);
+    if(!mine().length)el("li",{textContent:"Tap + to make your first playlist."},ul);
+    mine().forEach(n=>{const li=el("li",{},ul),b=el("button",{className:"plain"},li);
       cover(el("div",{className:"thumb"},b),n);const t=el("span",{},b);el("b",{textContent:n},t);el("small",{textContent:count(S.lists[n].length)},t);
       holdable(b,()=>go(n),()=>options(n));dots(li,"Options for "+n,()=>options(n))});
     return}
@@ -941,10 +936,72 @@ function paint(){
   if(!ids.length){el("li",{textContent:favOnly?"No favourites in this playlist.":"Nothing here yet."},ul);
     if(!favOnly&&!AUTO.includes(n))el("button",{textContent:"Add songs",onclick:()=>Object.keys(tracks).length?editor(n):importSongs(n)},page)}
 }
-const draw=render;render=()=>{draw();paint()};
-[...document.querySelector("nav").children][1].addEventListener("click",()=>{view=null;find.value="";find.dispatchEvent(new Event("input"));paint()});
-document.querySelectorAll("#v-set small").forEach(x=>{if(x.textContent=="Version 9")x.textContent="Version 10"});
+window.songMenu=songMenu;
+const draw=render;render=()=>{
+  ["Top 25","Recently played","Random mix"].forEach(n=>delete S.lists[n]);
+  const all=(S.lists["My songs"]||[]).filter(i=>tracks[i]);S.lists["My songs"]=all.concat(Object.keys(tracks).filter(i=>!all.includes(i)));
+  if(!S.lists[S.cur])S.cur="My songs";draw();paint()};
+[...document.querySelector("nav").children][1].addEventListener("click",()=>{view=null;paint()});
+document.querySelectorAll("#v-set small").forEach(x=>{if(x.textContent=="Version 9")x.textContent="Version 11"});
 paint();
+})();
+</script>
+<script>
+(()=>{
+const close=$("close");close.textContent="⌄";close.className="round";close.setAttribute("aria-label","Close player");
+const more=document.createElement("details");more.id="more";more.innerHTML='<summary aria-label="More options">⋯</summary>';
+const lights=[...document.querySelectorAll("#full button")].find(b=>b.textContent.startsWith("Lights")).parentElement;
+more.append($("sleep"),lights,$("vol").parentElement.previousElementSibling);$("vol").parentElement.after(more);
+
+// intro sound: two deep hits and a rising chord
+const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
+const a=new C();let done=false;
+const sound=()=>{if(done||a.state!="running")return;done=true;const t=a.currentTime+.05;
+  const note=(f,at,len,vol,type="sine",to=f)=>{const o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.setValueAtTime(f,t+at);o.frequency.exponentialRampToValueAtTime(to,t+at+len);
+    g.gain.setValueAtTime(.001,t+at);g.gain.exponentialRampToValueAtTime(vol,t+at+.03);g.gain.exponentialRampToValueAtTime(.001,t+at+len);o.connect(g).connect(a.destination);o.start(t+at);o.stop(t+at+len)};
+  note(110,0,.35,.7,"sine",55);note(147,.22,1.8,.7,"sine",73);[294,440,587,880].forEach((f,i)=>note(f,.25+i*.07,1.8,.09,"triangle"))};
+a.resume().then(sound);sound();
+// browsers that block sound until a touch: a tap during the intro lets it play
+$("splash").addEventListener("pointerdown",()=>a.resume().then(sound));
+setTimeout(()=>{$("splash").remove();done=true},3200);
+})();
+</script>
+<style>
+body[data-look="Liquid silver"]{background:linear-gradient(115deg,transparent 30%,#fff3 41%,transparent 47%,transparent 62%,#fff2 66%,transparent 72%),linear-gradient(180deg,#000,#24262a 32%,#70757c 49%,#000 51%,#101113 75%,#34373c)!important;background-attachment:fixed!important}
+body[data-look="Liquid silver"] :is(#bg,#laser,#fx,#wave){filter:grayscale(1)}
+#glints{position:fixed;inset:0;z-index:-1;pointer-events:none}
+#glints i{position:absolute;width:3px;height:3px;border-radius:50%;background:#fff;box-shadow:0 0 8px 2px #fff8;animation:tw 3s ease-in-out infinite alternate}
+@keyframes tw{from{opacity:0;transform:scale(.4)}}
+#mini{position:relative;overflow:hidden}#prog{position:absolute;left:0;bottom:0;height:3px;width:0;background:linear-gradient(90deg,#777,#fff)}
+#disc{position:relative;width:min(100%,38vh);margin:14px auto;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;
+background:conic-gradient(#fff3,#0000 12%,#0000 38%,#fff3 50%,#0000 62%,#0000 88%,#fff3),repeating-radial-gradient(#060606 0 3px,#222 4px);box-shadow:0 0 0 2px #fff6,0 20px 40px #000;animation:spin 6s linear infinite paused}
+.playing #disc{animation-play-state:running}
+html body #disc #bigart{width:62%;margin:0;border-radius:50%;font-size:56px}
+@keyframes spin{to{rotate:360deg}}
+html body h2{animation:shine 5s linear infinite;background:linear-gradient(100deg,#999 30%,#fff 50%,#999 70%) 0 0/200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent}
+@keyframes shine{to{background-position:-200% 0}}
+.badges{display:flex;flex-wrap:wrap;gap:8px}.badges span{padding:8px 12px;border-radius:99px;border:1px solid #fff3;opacity:.4}.badges span.got{opacity:1;background:linear-gradient(#fff,#aab0b8);color:#000}
+@media(prefers-reduced-motion:reduce){#glints i,#disc,html body h2{animation:none!important}}
+</style>
+<script>
+(()=>{
+const el=(tag,props,parent)=>{const e=Object.assign(document.createElement(tag),props);parent&&parent.append(e);return e};
+const g=el("div",{id:"glints"},document.body);
+for(let i=0;i<28;i++)el("i",{},g).style.cssText=`left:${Math.random()*100}%;top:${Math.random()*100}%;animation-delay:-${Math.random()*6}s`;
+const prog=el("div",{id:"prog"},$("mini"));
+audio.addEventListener("timeupdate",()=>prog.style.width=(audio.duration?audio.currentTime/audio.duration*100:0)+"%");
+const disc=el("div",{id:"disc"});$("bigart").before(disc);disc.append($("bigart"));
+const day=d=>d.toDateString();
+audio.addEventListener("play",()=>{const d=day(new Date());S.days=S.days||[];if(!S.days.includes(d)){S.days.push(d);saveS()}});
+const streak=()=>{const d=new Date(),days=S.days||[];let n=0;if(!days.includes(day(d)))d.setDate(d.getDate()-1);while(days.includes(day(d))){n++;d.setDate(d.getDate()-1)}return n};
+const stats=$("v-stats");
+new MutationObserver(()=>{const box=stats.querySelector(".tiles");if(!box||box.dataset.done)return;box.dataset.done=1;
+  const n=streak(),mins=(S.secs||0)/60,plays=Object.values(S.plays||{}).reduce((a,b)=>a+b,0);
+  const t=el("div",{},box);el("b",{textContent:n+(n==1?" day":" days")},t);el("small",{textContent:"Listening streak"},t);
+  el("h3",{textContent:"Badges"},stats);const row=el("div",{className:"badges"},stats);
+  [["First play",plays>=1],["100 plays",plays>=100],["1 hour",mins>=60],["24 hours",mins>=1440],["7 day streak",n>=7]].forEach(([k,got])=>el("span",{textContent:(got?"★ ":"☆ ")+k,className:got?"got":""},row));
+}).observe(stats,{childList:true});
+const w=setInterval(()=>{if(!$("themes").querySelector("button"))return;clearInterval(w);if(!S.chr){S.chr=1;setTheme("Liquid silver");saveS()}},150);
 })();
 </script>
 </body></html>
