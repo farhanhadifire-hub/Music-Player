@@ -1,6 +1,6 @@
 # Glass Player
 
-A music player that runs in your browser. Your audio files stay on your device. To find album covers, the song name is sent to Apple and to lrclib.net to find lyrics (you can turn both off in Settings).
+A music player that runs in your browser. Your audio files stay on your device. To find album covers, the song name is sent to Apple (you can turn this off in Settings).
 
 ## Put it online with GitHub Pages
 1. Create a repository and upload `index.html` and `README.md`.
@@ -12,7 +12,6 @@ Open that link, not the file on github.com, which only shows the code.
 
 ## Use
 Tap "+ Add songs" and pick audio files. Name them `Artist - Title` to show the artist.
-Add a `.lrc` file with the same name for synced lyrics.
 
 ## Concert features
 Lights and bass boost are on the full player. Top 25, Recently played, Random mix and Surprise me are in Library.
