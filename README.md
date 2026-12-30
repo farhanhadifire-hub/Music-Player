@@ -1,4 +1,4 @@
-# Glass Player
+# Chromewave
 
 A music player that runs in your browser. Your audio files stay on your device. To find album covers, the song name is sent to Apple (you can turn this off in Settings).
 
