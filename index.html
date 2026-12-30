@@ -795,4 +795,156 @@ document.querySelectorAll("#v-set small").forEach(x=>{if(x.textContent=="Version
 $("list").parentElement.style.display="none";
 document.querySelectorAll("#v-lib button").forEach(b=>{if(b.textContent=="Top 25"||b.textContent=="Recently played")b.remove()});
 </script>
+<style>
+/* v10: smaller text, tidy library */
+html body{font-size:13px}
+html body h1{font-size:20px}html body h2{font-size:17px;margin:8px 0}html body h3{font-size:14px;margin:14px 0 6px}
+html body small{font-size:11px}
+html body button,html body .add{padding:8px 12px}html body .i{padding:8px}html body .big{padding:0}
+html body nav{font-size:12px}
+/* 16px stops iPhone zooming the page when a box is tapped */
+html body :is(input,select,textarea,.field){font-size:16px}
+html body #v-set>details>summary{font-size:14px;padding:12px 0}
+html body #intro h1{font-size:34px}html body #toast{font-size:12px}
+html body li{gap:10px;padding:5px 4px}html body li .art,html body .thumb{width:42px;height:42px;border-radius:10px;font-size:15px}
+html body .ava{width:40px;height:40px}
+#v-home>.cards,#v-home>h3:last-of-type{display:none}
+#v-library>div>:not(#pl){display:none!important}
+.head{display:flex;align-items:center;gap:8px;margin:10px 0}.head h2{flex:1;min-width:0;overflow-wrap:anywhere}
+html body .round{width:36px;height:36px;padding:0;border-radius:50%;flex:none;font-size:18px;display:grid;place-items:center}
+.thumb{flex:none;background:linear-gradient(140deg,var(--accent,#7cc7ff),#111) center/cover}
+html body .plain{flex:1;min-width:0;display:flex;gap:10px;align-items:center;text-align:left;background:none;border:0;padding:0;backdrop-filter:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#sheet{position:fixed;inset:0;z-index:45;background:#0009;display:flex;align-items:flex-end;justify-content:center}
+#sheet>div{width:100%;max-width:480px;max-height:80vh;overflow:auto;background:#15171c;color:#fff;border-radius:20px 20px 0 0;padding:14px 16px calc(16px + env(safe-area-inset-bottom))}
+html body #sheet button{color:#fff;background:#ffffff12;border:0;box-shadow:none;width:100%;text-align:left;margin-top:6px;padding:11px 14px;border-radius:12px}
+html body #sheet button.main{background:var(--accent,#7cc7ff);color:var(--on,#000);text-align:center;font-weight:700}
+#sheet input:not([type=checkbox]){width:100%;padding:10px 14px;border-radius:12px;border:1px solid #fff4;background:#000;color:#fff;font-family:inherit;margin-top:8px}
+#sheet label{display:flex;gap:10px;align-items:center;padding:9px 2px;border-bottom:1px solid #fff1}
+#sheet label input{width:20px;height:20px;flex:none;accent-color:var(--accent,#7cc7ff)}
+#sheet .picks{max-height:38vh;overflow:auto;margin-top:6px}
+</style>
+<script>
+(()=>{
+const el=(tag,props,parent)=>{const e=Object.assign(document.createElement(tag),props);parent&&parent.append(e);return e};
+const AUTO=["Top 25","Recently played","Random mix"];
+const lib=$("v-library"),host=lib.lastElementChild,page=el("div",{id:"pl"},host),find=lib.querySelector("input");
+const oldBtn=n=>[...$("v-lib").querySelectorAll("button")].find(b=>b.textContent==n);
+const mixB=oldBtn("Random mix"),surpriseB=oldBtn("Surprise me");
+let view=null,favOnly=false;
+const say=m=>{$("toast").textContent=m;$("toast").style.opacity=1;clearTimeout(say.t);say.t=setTimeout(()=>$("toast").style.opacity=0,1600)};
+const count=n=>n+(n==1?" song":" songs");
+const mine=()=>Object.keys(S.lists).filter(n=>!AUTO.includes(n));
+const nameOk=n=>n&&n!="__proto__"&&!AUTO.includes(n)&&!Object.hasOwn(S.lists,n);
+const cover=(e,n)=>{const u=(S.pics||{})[n]||(S.lists[n]||[]).map(i=>tracks[i]&&tracks[i].art).find(Boolean);if(u)e.style.backgroundImage=`url("${u}")`};
+const pickImage=done=>{const i=el("input",{type:"file",accept:"image/*"});i.onchange=()=>{const img=new Image();img.onload=()=>{const c=el("canvas",{width:400,height:400}),m=Math.min(img.width,img.height);
+  c.getContext("2d").drawImage(img,(img.width-m)/2,(img.height-m)/2,m,m,0,0,400,400);URL.revokeObjectURL(img.src);done(c.toDataURL("image/jpeg",.85))};img.src=URL.createObjectURL(i.files[0])};i.click()};
+
+// one pop-up menu used for everything
+const close=()=>$("sheet")?.remove();
+const sheet=title=>{close();const s=el("div",{id:"sheet"},document.body),box=el("div",{},s);box.setAttribute("role","dialog");box.setAttribute("aria-label",title);
+  s.onclick=e=>{if(e.target==s)close()};["touchstart","mousedown","pointerdown"].forEach(n=>s.addEventListener(n,e=>e.stopPropagation()));
+  el("b",{textContent:title},box);return box};
+const item=(box,text,fn,cls="")=>el("button",{textContent:text,className:cls,onclick:fn},box);
+const menu=(title,items)=>{const box=sheet(title);items.filter(Boolean).forEach(([t,fn])=>item(box,t,()=>{close();fn()}))};
+const done=()=>{saveS();render()};
+const go=n=>{view=n;favOnly=false;if(n){S.cur=n;saveS()}render();scrollTo(0,0)};
+
+// make a playlist, or change which songs are in one
+function editor(old){
+  const box=sheet(old?"Songs in "+old:"New playlist"),chosen=new Set(old?S.lists[old]:[]);
+  const name=old?null:el("input",{placeholder:"Playlist name",maxLength:40},box);name&&name.setAttribute("aria-label","Playlist name");
+  const q=el("input",{type:"search",placeholder:"Find a song to tick"},box);q.setAttribute("aria-label","Find a song to tick");
+  const list=el("div",{className:"picks"},box),warn=el("small",{},box);warn.setAttribute("role","status");
+  const ids=Object.keys(tracks).sort((a,b)=>tracks[a].name.localeCompare(tracks[b].name));
+  const draw=()=>{list.textContent="";const s=q.value.trim().toLowerCase();
+    ids.filter(i=>tracks[i].name.toLowerCase().includes(s)).forEach(i=>{const l=el("label",{},list),c=el("input",{type:"checkbox",checked:chosen.has(i)},l);
+      c.onchange=()=>c.checked?chosen.add(i):chosen.delete(i);el("span",{textContent:tracks[i].name},l)});
+    if(!ids.length)el("p",{textContent:"No songs yet. You can create the playlist now and add songs later."},list)};
+  q.oninput=draw;draw();
+  item(box,old?"Save":"Create playlist",()=>{
+    const n=old||name.value.trim();
+    if(!old&&!nameOk(n))return warn.textContent="Type a name that isn't used yet.";
+    const before=(old&&S.lists[old])||[];
+    S.lists[n]=[...before.filter(i=>chosen.has(i)),...ids.filter(i=>chosen.has(i)&&!before.includes(i))];
+    close();saveS();go(n)},"main");
+  item(box,"Cancel",close);
+}
+function rename(n){
+  const box=sheet("Rename playlist"),i=el("input",{value:n,maxLength:40},box),warn=el("small",{},box);i.setAttribute("aria-label","Playlist name");
+  item(box,"Save",()=>{const to=i.value.trim();if(to==n)return close();if(!nameOk(to))return warn.textContent="That name is already used.";
+    S.lists=Object.fromEntries(Object.entries(S.lists).map(([k,v])=>[k==n?to:k,v]));
+    if(S.pics&&S.pics[n]){S.pics[to]=S.pics[n];delete S.pics[n]}
+    if(playing==n)playing=to;if(S.cur==n)S.cur=to;if(view==n)view=to;close();done()},"main");
+  item(box,"Cancel",close);
+}
+function remove(n){
+  if(mine().length<2)return say("Keep at least one playlist");
+  menu('Delete "'+n+'"? Songs stay on your device.',[["Yes, delete it",()=>{delete S.lists[n];if(S.pics)delete S.pics[n];if(S.cur==n)S.cur=mine()[0];view=null;done()}],["Cancel",()=>{}]]);
+}
+const playAll=n=>{const l=S.lists[n];if(!l.length)return say("This playlist is empty");start(l[0],n)};
+const sortBy=(n,by)=>{const part=i=>parts(tracks[i].name)[by=="Artist"?0:1],p=S.plays||{};
+  S.lists[n].sort(by=="Most played"?(a,b)=>(p[b]||0)-(p[a]||0):(a,b)=>part(a).localeCompare(part(b)));done()};
+const importSongs=n=>{if(n){S.cur=n}else if(AUTO.includes(S.cur))S.cur=mine()[0];$("files").click()};
+function options(n){
+  const auto=AUTO.includes(n);
+  menu(n,[["Play",()=>playAll(n)],
+    !auto&&["Add or remove songs",()=>editor(n)],
+    !auto&&["Import from device",()=>importSongs(n)],
+    ["Sort by…",()=>menu("Sort "+n,["Title","Artist","Most played"].map(b=>[b,()=>sortBy(n,b)]))],
+    view==n&&[favOnly?"Show all songs":"Show favourites only",()=>{favOnly=!favOnly;render()}],
+    !auto&&["Rename",()=>rename(n)],
+    ["Change picture",()=>pickImage(u=>{(S.pics=S.pics||{})[n]=u;done()})],
+    !auto&&["Delete playlist",()=>remove(n)]]);
+}
+function songMenu(id,n){
+  const l=S.lists[n],i=l.indexOf(id),auto=AUTO.includes(n);S.fav=S.fav||{};
+  menu(tracks[id].name,[
+    ["Play next",()=>{if(S.cur!=n){S.cur=n;render()}[...$("songs").children][S.lists[n].indexOf(id)]?.querySelectorAll(".more button").forEach(b=>{if(b.textContent=="Play next")b.click()});say("Playing next")}],
+    [S.fav[id]?"Remove from favourites":"Add to favourites",()=>{S.fav[id]=!S.fav[id];done()}],
+    ["Add to playlist…",()=>{const others=mine().filter(m=>m!=n&&!S.lists[m].includes(id));
+      menu("Add to",[...others.map(m=>[m,()=>{S.lists[m].push(id);done();say("Added to "+m)}]),["+ New playlist",()=>editor()]])}],
+    !auto&&i>0&&["Move up",()=>{[l[i-1],l[i]]=[l[i],l[i-1]];done()}],
+    ["Change picture",()=>pickImage(async u=>{tracks[id].art=u;await save("tracks",tracks[id]);render()})],
+    !auto&&["Remove from this playlist",()=>{l.splice(i,1);done()}]]);
+}
+// tap opens, press and hold shows the menu
+function holdable(b,tap,hold){let t,held=false,x,y;
+  const stop=()=>clearTimeout(t);
+  b.onpointerdown=e=>{held=false;x=e.clientX;y=e.clientY;t=setTimeout(()=>{held=true;hold()},500)};
+  b.onpointermove=e=>{if(Math.hypot(e.clientX-x,e.clientY-y)>10)stop()};
+  b.onpointerup=b.onpointercancel=b.onpointerleave=stop;b.oncontextmenu=e=>e.preventDefault();
+  b.onclick=()=>{if(!held)tap();held=false}}
+const dots=(parent,label,fn)=>{const b=el("button",{className:"i round",textContent:"⋯",onclick:fn},parent);b.setAttribute("aria-label",label)};
+
+function paint(){
+  page.textContent="";if(view&&!S.lists[view])view=null;
+  const head=el("div",{className:"head"},page);
+  if(!view){
+    el("h2",{textContent:"Playlists"},head);
+    const plus=el("button",{className:"round",textContent:"+",onclick:()=>menu("Create",[["New playlist",()=>editor()],["Import songs from device",()=>importSongs()],
+      ["Random mix",()=>{mixB.click();if(S.lists["Random mix"])go("Random mix")}],["Surprise me",()=>surpriseB.click()]])},head);plus.setAttribute("aria-label","Create or add");
+    const ul=el("ul",{},page);
+    [...mine(),...["Top 25","Random mix"].filter(n=>(S.lists[n]||[]).length)].forEach(n=>{const li=el("li",{},ul),b=el("button",{className:"plain"},li);
+      cover(el("div",{className:"thumb"},b),n);const t=el("span",{},b);el("b",{textContent:n},t);el("small",{textContent:count(S.lists[n].length)},t);
+      holdable(b,()=>go(n),()=>options(n));dots(li,"Options for "+n,()=>options(n))});
+    return}
+  const back=el("button",{className:"round",textContent:"‹",onclick:()=>go(null)},head);back.setAttribute("aria-label","Back to playlists");
+  el("h2",{textContent:view},head);
+  const play=el("button",{className:"round",textContent:"▶",onclick:()=>playAll(view)},head);play.setAttribute("aria-label","Play playlist");
+  dots(head,"Playlist options",()=>options(view));
+  const ul=el("ul",{},page),n=view;S.fav=S.fav||{};
+  const ids=S.lists[n].filter(i=>tracks[i]&&(!favOnly||S.fav[i]));
+  ids.forEach(id=>{const t=tracks[id],[a,title]=parts(t.name),li=el("li",{className:id==now?"on":""},ul),art=el("div",{className:"art",textContent:title[0]},li);
+    if(t.art){art.classList.add("has");art.style.backgroundImage=`url("${t.art}")`}
+    const b=el("button",{className:"t",textContent:title,onclick:()=>start(id,n)},li);el("small",{textContent:(S.fav[id]?"♥ ":"")+a},b);
+    dots(li,"Options for "+title,()=>songMenu(id,n))});
+  if(!ids.length){el("li",{textContent:favOnly?"No favourites in this playlist.":"Nothing here yet."},ul);
+    if(!favOnly&&!AUTO.includes(n))el("button",{textContent:"Add songs",onclick:()=>Object.keys(tracks).length?editor(n):importSongs(n)},page)}
+}
+const draw=render;render=()=>{draw();paint()};
+[...document.querySelector("nav").children][1].addEventListener("click",()=>{view=null;find.value="";find.dispatchEvent(new Event("input"));paint()});
+document.querySelectorAll("#v-set small").forEach(x=>{if(x.textContent=="Version 9")x.textContent="Version 10"});
+paint();
+})();
+</script>
 </body></html>
