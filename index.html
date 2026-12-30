@@ -567,7 +567,7 @@ const loop=t=>{requestAnimationFrame(loop);
   const c=clock/1000,ease=power*power*(3-2*power),R=Math.hypot(W,H)*1.2;l.lineCap="round";l.globalCompositeOperation=light?"source-over":"lighter";
   for(let i=0;i<2;i++){
     const top=i<1,side=i%2,x=W*(side?.85:.15)+Math.sin(c*.37+i*2.1)*W*.2,y=top?-5:H+5;
-    const aim=Math.atan2(H*(.5+.4*Math.sin(c*.53+i*1.7))-y,W*(.5+.55*Math.sin(c*.71*(side?-1:1)+i*2.6))-x);
+    const aim=(window.CUT||0)*(i?-1:1)+Math.atan2(H*(.5+.4*Math.sin(c*.53+i*1.7))-y,W*(.5+.55*Math.sin(c*.71*(side?-1:1)+i*2.6))-x);
     const h=hue+i*90,ex=x+Math.cos(aim)*R*ease,ey=y+Math.sin(aim)*R*ease;
     for(const [wd,sat,li,al] of [[22,100,50,.1],[8,100,55,.45],[2,100,light?45:90,1]]){
       l.lineWidth=wd*(.8+low*.5);l.strokeStyle=`hsla(${h},${sat}%,${li}%,${al*ease})`;l.beginPath();l.moveTo(x,y);l.lineTo(ex,ey);l.stroke()}}
@@ -1180,7 +1180,7 @@ const boxes={},ui=()=>S.ui||(S.ui=calm.matches?{"no-motion":true,lightsOff:true}
 const opt=(parent,key,text,hides)=>{const l=el("label",{className:"opt"},parent),c=el("input",{type:"checkbox"},l);el("span",{textContent:text},l);
   boxes[key]={c,hides};c.onchange=()=>{ui()[key]=hides?!c.checked:c.checked;apply();saveS()}};
 // these read as "show this", so unticking hides it
-[["no-beams","Light beams"],["no-back","Smoke"],["no-vig","Coloured vignettes"],["no-edge","Edge and song glow"],["no-dots","Sparkle dots"]].forEach(([k,t])=>opt(lights,k,t,true));
+[["no-beams","Light beams"],["no-back","Background waves"],["no-smoke","Smoke bursts"],["no-vig","Coloured vignettes"],["no-edge","Edge and song glow"],["no-dots","Sparkle dots"]].forEach(([k,t])=>opt(lights,k,t,true));
 opt(access,"no-motion","Reduce motion (stops spinning and sliding)");
 opt(access,"contrast","High contrast");
 opt(access,"big-text","Larger text and buttons");
@@ -1192,7 +1192,7 @@ function apply(){
   if(fx.checked==!!u.lightsOff){fx.checked=!u.lightsOff;fx.onchange?.()}
   try{localStorage.setItem("cw-calm",u["no-motion"]?"1":"")}catch(e){}
 }
-calmB.onclick=()=>{Object.assign(ui(),{"no-motion":true,lightsOff:true,"no-beams":true,"no-vig":true,"no-back":true,"no-edge":true,"no-dots":true});apply();saveS()};
+calmB.onclick=()=>{Object.assign(ui(),{"no-motion":true,lightsOff:true,"no-beams":true,"no-vig":true,"no-back":true,"no-smoke":true,"no-edge":true,"no-dots":true});apply();saveS()};
 // remember the lights switch, whether it is changed here or in the player
 const remember=()=>setTimeout(()=>{ui().lightsOff=!fx.checked;saveS()});
 fx.addEventListener("change",remember);
@@ -1203,14 +1203,17 @@ const wait=setInterval(()=>{if(!$("themes").querySelector("button"))return;clear
 })();
 </script>
 <style>
-#wave,#bg,#laser{display:none!important}
+#wave{display:none!important}
+#laser{z-index:15!important;opacity:var(--bo,.85)!important;filter:var(--bf,none)}
+body.no-smoke #smoke,body.contrast #smoke{display:none}
+#smoke{position:fixed;inset:0;width:100%;height:100%;z-index:14;pointer-events:none}
 #show{position:fixed;inset:0;width:100%;height:100%;z-index:15;pointer-events:none;mix-blend-mode:screen}
 body[data-light] #show{mix-blend-mode:multiply;opacity:.55}
 body.contrast #show{display:none}
 body.lit #edge{box-shadow:inset 0 0 calc((12px + var(--lv,0)*60px)*var(--ek,1)) calc((1px + var(--lv,0)*9px)*var(--ek,1)) hsl(var(--lh,200) 100% 60%)}
 #glints i{box-shadow:0 0 calc(8px*var(--dk,1)) calc(2px*var(--dk,1)) #fff;scale:var(--ds,1)}
 </style>
-<canvas id="show" aria-hidden="true"></canvas>
+<canvas id="smoke" aria-hidden="true"></canvas><canvas id="show" aria-hidden="true"></canvas>
 <script>
 // light show (smoke, beams, vignettes) with brightness levels, and a volume slider that works on iPhone
 (()=>{
@@ -1224,7 +1227,8 @@ wave=()=>{};
 const lights=[...document.querySelectorAll("#v-set>details")].find(d=>d.firstChild.textContent=="Lights and effects");
 const names=["Low","Medium","High","Ultra"],picks={};
 const level=k=>(S.lv||{})[k]??2;
-const glow=()=>{document.body.style.setProperty("--ek",[.5,1,1.6,2.4][level("edge")]);
+const glow=()=>{document.body.style.setProperty("--bo",[.35,.6,.85,1][level("beams")]);
+  document.body.style.setProperty("--bf",["none","none","drop-shadow(0 0 8px #fff8)","brightness(1.4) drop-shadow(0 0 14px #fffc)"][level("beams")]);document.body.style.setProperty("--ek",[.5,1,1.6,2.4][level("edge")]);
   document.body.style.setProperty("--dk",[.6,1,2,3.5][level("dots")]);document.body.style.setProperty("--ds",[.8,1,1.4,1.9][level("dots")])};
 if(lights)for(const [k,t] of [["beams","Beam brightness"],["smoke","Smoke brightness"],["vig","Vignette brightness"],["edge","Edge glow brightness"],["dots","Sparkle brightness"]]){
   const s=el("select",{},el("label",{className:"opt",textContent:t},lights));names.forEach((n,i)=>s.add(new Option(n,i)));
@@ -1234,8 +1238,7 @@ const wait=setInterval(()=>{if(!$("themes").querySelector("button"))return;clear
 
 const c=$("show"),g=c.getContext("2d");let W,H;
 const size=()=>{W=c.width=Math.ceil(innerWidth/2);H=c.height=Math.ceil(innerHeight/2)};size();addEventListener("resize",size);
-let loud=0,power=0,prev=0,cut=0,seed=1,clock=0,clear=true;
-const rnd=n=>{const x=Math.sin(n*127.1+seed*311.7)*43758.5453;return x-Math.floor(x)};
+let loud=0,power=0,prev=0,cut=0,clear=true;
 const col=(h,a,l=60)=>`hsla(${h},100%,${l}%,${Math.min(1,a)})`;
 function draw(t){
   requestAnimationFrame(draw);if(t-prev<30)return;const dt=Math.min(60,t-prev);prev=t;
@@ -1243,28 +1246,46 @@ function draw(t){
   let v=0;if(on){for(const n of F.w)v+=n*n;v=Math.min(1,Math.sqrt(v/F.w.length)*2.8)}
   loud+=(v-loud)*(v>loud?.25:.08);power=Math.max(0,Math.min(1,power+(on?dt/600:-dt/1200)));
   if(!power){if(!clear){g.clearRect(0,0,W,H);clear=true}return}
-  clear=false;g.clearRect(0,0,W,H);if(!still)clock+=dt/1000;
+  clear=false;g.clearRect(0,0,W,H);
   // cuts: the rig jumps to a new look on a beat, never more than 2.5 times a second
-  if(on&&!still&&F.flash>.7&&t-cut>400){cut=t;seed++}
+  if(on&&!still&&F.flash>.7&&t-cut>400){cut=t;window.CUT=(Math.random()-.5)*1.1}
   const off=k=>document.body.classList.contains(k),hue=F?F.hue:200,R=Math.hypot(W,H);
-  g.globalCompositeOperation="source-over";
-  if(!off("no-back")){const k=level("smoke"),a=[.06,.11,.17,.24][k]*power*(.6+loud*.6);
-    for(let i=0;i<6+k*3;i++){const x=W*((i*.37+Math.sin(clock*.13+i)*.18+1)%1),y=H*(1-((i*.29+clock*.025)%1.1)),r=W*(.3+.2*((i*7)%5)/5);
-      const s=g.createRadialGradient(x,y,0,x,y,r);s.addColorStop(0,col(hue+i*25,a,78));s.addColorStop(1,col(hue+i*25,0,70));
-      g.fillStyle=s;g.fillRect(x-r,y-r,r*2,r*2)}}
   g.globalCompositeOperation="lighter";
-  if(!off("no-beams")){const k=level("beams"),n=[5,9,14,22][k],a=[.12,.2,.3,.4][k]*power*(.55+loud*.6);
-    for(let i=0;i<n;i++){const top=i%3!=2,x=W*((i+.5)/n),y=top?-4:H+4,h=hue+(i%4)*80;
-      const aim=(top?1:-1)*Math.PI/2+(rnd(i)-.5)*1.5+Math.sin(clock*(.5+rnd(i+40))+i)*.35,w=.012+rnd(i+80)*.035;
-      const ex=x+Math.cos(aim)*R,ey=y+Math.sin(aim)*R,s=g.createLinearGradient(x,y,ex,ey);
-      s.addColorStop(0,col(h,a*1.6,80));s.addColorStop(.35,col(h,a));s.addColorStop(1,col(h,0));
-      for(const [wide,fill] of [[1,s],[.18,s]]){g.fillStyle=fill;g.beginPath();g.moveTo(x,y);
-        g.lineTo(x+Math.cos(aim-w*wide)*R,y+Math.sin(aim-w*wide)*R);g.lineTo(x+Math.cos(aim+w*wide)*R,y+Math.sin(aim+w*wide)*R);g.fill()}
-      const b=g.createRadialGradient(x,y,0,x,y,18+k*7);b.addColorStop(0,col(h,a*2.5,90));b.addColorStop(1,col(h,0));
-      g.fillStyle=b;g.fillRect(x-40,y-40,80,80)}}
   if(!off("no-vig")){const k=level("vig"),a=[.3,.5,.75,1][k]*power*(.15+loud*.85),reach=[.2,.28,.36,.46][k]*(.6+loud*.4);
     [[0,0],[W,0],[0,H],[W,H]].forEach(([x,y],i)=>{const r=R*reach,s=g.createRadialGradient(x,y,0,x,y,r),h=hue+i*90;
       s.addColorStop(0,col(h,a,55));s.addColorStop(.5,col(h,a*.4));s.addColorStop(1,col(h,0));g.fillStyle=s;g.fillRect(0,0,W,H)})}
+}
+requestAnimationFrame(draw);
+})();
+</script>
+<script>
+(()=>{
+const c=$("smoke"),g=c.getContext("2d");let W,H;
+const size=()=>{W=c.width=Math.ceil(innerWidth/2);H=c.height=Math.ceil(innerHeight/2)};size();addEventListener("resize",size);
+// one soft puff, drawn once and reused
+const puff=document.createElement("canvas");puff.width=puff.height=128;
+{const p=puff.getContext("2d"),s=p.createRadialGradient(64,64,0,64,64,64);s.addColorStop(0,"#fff");s.addColorStop(.4,"#fff9");s.addColorStop(1,"#fff0");p.fillStyle=s;p.fillRect(0,0,128,128)}
+let bits=[],last=0,prev=0,avg=0;
+function burst(k){
+  const x=W*(.15+Math.random()*.7),y=H*(.2+Math.random()*.6),n=[10,16,24,34][k];
+  for(let i=0;i<n;i++){const a=i/n*6.283+Math.random()*.3,v=W*(.35+Math.random()*.45)*[.8,1,1.15,1.3][k];
+    bits.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,age:0,life:1.3+Math.random()*.9,r:W*(.04+Math.random()*.05)})}
+  bits=bits.slice(-140);
+}
+function draw(t){
+  requestAnimationFrame(draw);if(t-prev<30)return;const dt=Math.min(.06,(t-prev)/1000);prev=t;
+  const F=window.FX,still=document.body.classList.contains("no-motion")||calm.matches;
+  const on=!audio.paused&&F&&$("fxon").checked&&!still&&!document.body.classList.contains("no-smoke"),k=(S.lv||{}).smoke??2;
+  if(on){let v=0;for(const n of F.w)v+=n*n;v=Math.sqrt(v/F.w.length);
+    // needs heavy bass and a loud moment together, at least 0.9s apart
+    if(F.bass>.6&&v>.2&&F.bass>avg*1.05&&t-last>900){last=t;burst(k)}
+    avg=avg*.95+F.bass*.05}
+  g.clearRect(0,0,W,H);
+  if(!$("fxon").checked||still){bits=[];return}
+  bits=bits.filter(b=>(b.age+=dt)<b.life);
+  for(const b of bits){const q=b.age/b.life,drag=Math.pow(.08,dt);b.vx*=drag;b.vy=b.vy*drag-H*.04*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;
+    const r=b.r*(1+q*3.5);g.globalAlpha=[.22,.34,.48,.65][k]*(1-q)*(1-q);g.drawImage(puff,b.x-r,b.y-r,r*2,r*2)}
+  g.globalAlpha=1;
 }
 requestAnimationFrame(draw);
 })();
