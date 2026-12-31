@@ -249,8 +249,6 @@ function buildThemes(){
 addEventListener("pointerdown",e=>{
   const b=e.target.closest("button,.add");if(!b)return;
   move(b,{transform:"scale(.88)"},300);
-  const d=document.createElement("span");d.className="ripple";d.style.left=e.clientX+"px";d.style.top=e.clientY+"px";document.body.append(d);
-  const a=move(d,{opacity:.8,transform:"scale(.3)"},450,{opacity:0,transform:"scale(4)"});a?a.onfinish=()=>d.remove():d.remove();
 });
 let shown="";
 new MutationObserver(()=>{
@@ -1361,7 +1359,7 @@ ach.firstChild.addEventListener("click",()=>{achBox.textContent="";const got=bad
 const c=$("scene"),g=c.getContext("2d"),R=Math.random,TAU=6.283,f=new Uint8Array(1024);
 let W,H,p=[],fx=[],t=0,prev=0,bass=0,avg=0,beat=false,last=0,vol=0,touch=null,shown="";
 const size=()=>{const k=Math.min(devicePixelRatio||1,2);W=Math.ceil(innerWidth/2);H=Math.ceil(innerHeight/2);c.width=W*k;c.height=H*k;c.getContext("2d").setTransform(k,0,0,k,0,0);p=[];fx=[];shown=""};size();addEventListener("resize",size);
-["pointerdown","pointermove"].forEach(n=>addEventListener(n,e=>{if(n=="pointerdown"||touch){touch={x:e.clientX/2,y:e.clientY/2};if(n=="pointerdown")burst(touch.x,touch.y,200,14)}}));
+["pointerdown","pointermove"].forEach(n=>addEventListener(n,e=>{if(n=="pointerdown"||touch){touch={x:e.clientX/2,y:e.clientY/2};}}));
 ["pointerup","pointercancel"].forEach(n=>addEventListener(n,()=>touch=null));
 const hsl=(h,l=60,a=1)=>`hsla(${h},100%,${l}%,${a})`,band=i=>f[2+i]/255;
 const dot=(x,y,r,col)=>{g.fillStyle=col;g.beginPath();g.arc(x,y,Math.max(.1,r),0,TAU);g.fill()};
@@ -1486,6 +1484,8 @@ html body nav button{padding-inline:8px}
 let SYNC_URL="https://chromewave-b0456-default-rtdb.firebaseio.com";
 // ---- PATCH NOTES: add each new update to the TOP of this list ----
 const PATCHES=[
+["v1.13",{"Games":["Bigger, glowing particle effects","Beat Tap balls are now made of volume waves"],"Removed":["Ring and sparkle effects when you tap"]}],
+["v1.12",{"Fixes":["Song bar and tabs are solid like the Settings panel, so text no longer overlaps"]}],
 ["v1.11",{"Changed":["Boxes are see-through again, like before"],"Removed":["Opening sound effect","Tap to open screen"]}],
 ["v1.10",{"New":["A pop-up shows what changed after each update","Friends: profile pictures and an activity feed"],"Better":["Opening sound plays with the loading animation","More solid tabs, song bar and lists so text doesn't overlap"],"Removed":["Shuffle emoji","Volume, level meter and equalizer on iPhone, where they didn't work"]}],
 ["v1.09",{"Music":["iPhone: songs now play directly, to stop them going silent","Songs start straight away with no fade-in"],"Look and speed":["Sharper backdrops and games","Lighter blur and glow effects","Softer grey text instead of black"],"Removed":["DJ deck, Neon Dodge, Bubble Pop and their achievements and banners"]}],
@@ -1853,6 +1853,14 @@ async function play(id,kind){
   const mode=S.mode??1,tm=S.tapMode??-1,mood=kind=="flight"?[FLIGHT[mode].name,FLIGHT[mode].hue]:levels[tm<0?level:tm],own=S.wave&&S.wave!="Ocean wave"&&owned(S.wave),hues=own?waves[S.wave]:mood[1];
   S.diff={...S.diff,[id]:level};saveS();
   const badge=()=>{g.fillStyle=`hsl(${mood[1][0]} 90% 60%)`;g.fillRect(W/2-50,68,100,24);g.fillStyle="#000";g.textAlign="center";g.font="bold 13px sans-serif";g.fillText(mood[0],W/2,85)};
+  const bits=[];
+  const spray=(x,y,h,n,v=6)=>{for(let i=0;i<n;i++){const a=Math.random()*6.283,s=v*(.3+Math.random());bits.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,h:h+Math.random()*60-30,o:1,r:1.5+Math.random()*3})}if(bits.length>260)bits.splice(0,bits.length-260)};
+  const drawBits=()=>{g.save();g.globalCompositeOperation="lighter";g.lineCap="round";for(const p of bits){p.x+=p.vx;p.y+=p.vy;p.vx*=.95;p.vy=p.vy*.95+.18;p.o-=.028;if(p.o<=0)continue;
+    g.globalAlpha=p.o;g.strokeStyle=`hsl(${p.h} 100% 65%)`;g.lineWidth=p.r;g.beginPath();g.moveTo(p.x,p.y);g.lineTo(p.x-p.vx*2.5,p.y-p.vy*2.5);g.stroke();g.fillStyle="#fff";g.beginPath();g.arc(p.x,p.y,p.r*.4,0,7);g.fill()}
+    g.restore();for(let i=bits.length-1;i>=0;i--)if(bits[i].o<=0)bits.splice(i,1)};
+  // a ball made of rings that ripple with the song's volume
+  const orb=(x,y,r,h,t,v,fill=true)=>{g.save();g.shadowColor=`hsl(${h} 100% 65%)`;g.shadowBlur=14;for(let k=0;k<3;k++){g.beginPath();for(let i=0;i<=96;i++){const a=i/96*6.283,q=r*(1-k*.27)*(1+(.04+v*.13)*Math.sin(a*(10+k*2)+t*(8+k*3)*(k%2?-1:1)));g[i?"lineTo":"moveTo"](x+Math.cos(a)*q,y+Math.sin(a)*q)}g.closePath();
+    if(!k&&fill){g.fillStyle=`hsla(${h},100%,60%,.3)`;g.fill()}g.strokeStyle=`hsl(${h+k*35} 100% ${68+k*10}%)`;g.lineWidth=2.5-k*.5;g.stroke()}g.restore()};
   function backdrop(t){
     const b=at(bass,t),s=g.createLinearGradient(0,0,0,H);s.addColorStop(0,`hsl(${mood[1][1]} 60% 6%)`);s.addColorStop(.6,`hsl(${mood[1][0]} 65% ${13+b*11}%)`);s.addColorStop(1,"#05060a");g.fillStyle=s;g.fillRect(0,0,W,H);
     for(let i=0;i<60;i++){g.globalAlpha=.25+.6*Math.abs(Math.sin(t*1.5+i));g.fillStyle="#fff";g.fillRect((i*137-t*6)%W+(i*137-t*6<0?W:0),(i*89)%(H*.6),2,2)}
@@ -1907,6 +1915,7 @@ async function play(id,kind){
         g.restore()}
       g.textAlign="center";g.textBaseline="middle";g.font="22px sans-serif";g.fillStyle="#ffe27a";notes.forEach(o=>{const x=bx+(o.t-t)*speed;if(!o.hit&&x>-20&&x<W+20)g.fillText("♫",x,H-floorAt(x,t)-o.up)});
       trail.push(y);if(trail.length>16)trail.shift();trail.forEach((q,i)=>{g.fillStyle=`hsla(${t*90+i*14},100%,70%,${i/24})`;g.beginPath();g.arc(bx-(trail.length-i)*7,q,2+i*.45,0,7);g.fill()});
+      if(state=="run")spray(bx-14,y,(t*90)%360,2,2.5);drawBits();
       g.save();g.translate(bx,y);g.rotate(Math.max(-.35,Math.min(.35,v/900)));g.shadowColor=colour;g.shadowBlur=18;g.fillStyle="#fff";g.font=icon=="♪"?"bold 40px serif":"28px sans-serif";g.fillText(icon,0,0);g.restore();g.textBaseline="alphabetic";
       g.fillStyle="#fff";g.textAlign="left";g.font="14px sans-serif";g.fillText(Math.min(100,Math.floor(t/len*100))+"%   ♫ "+got,12,30);badge()};
     let safe=-9;const trail=[];const done_=(won,p,msg)=>{const k=id+":"+mode;if(!train)S.bestMode={...S.bestMode,[k]:Math.max(S.bestMode?.[k]||0,p)};finish(won,p,msg)};
@@ -1915,7 +1924,7 @@ async function play(id,kind){
     reset=()=>{cp=0;safe=-9;got=0;skim=0;notes.forEach(o=>o.hit=false);place(0);say("Tap to fly",parts(tracks[id].name)[1])};
     act=()=>{if(state=="over")return reset();if(state=="wait")return retry();if(state=="ready")begin(cp);if(state=="run")v=-(M.flap||300)};
     frame=(t,dt)=>{const f=H-floorAt(bx,t),high=f-y>H*.34;v+=(high?2400:850)*(M.heavy||1)*dt;y+=v*dt;if(y<14){y=14;v=0}
-      for(const o of notes)if(!o.hit&&Math.abs(o.t-t)*speed<22&&Math.abs(H-floorAt(bx,t)-o.up-y)<26){o.hit=true;got++;if(!train)add("notes")}
+      for(const o of notes)if(!o.hit&&Math.abs(o.t-t)*speed<22&&Math.abs(H-floorAt(bx,t)-o.up-y)<26){o.hit=true;got++;spray(bx,y,48,24);if(!train)add("notes")}
       if(f-y<45&&t>4){skim+=dt;if(skim>=1){skim-=1;if(!train)add("skim")}}
       if(train)cp=Math.max(cp,Math.floor(t/step)*step);
       draw(t);const up=f-y,zap=lasers.some(l=>!(l.t>safe-.5&&l.t<safe+1.5)&&Math.abs(where(l,t)-bx)<half(l)+9&&zones(l,t).some(([lo,hi])=>up+9>lo&&up-9<hi));
@@ -1928,7 +1937,7 @@ async function play(id,kind){
     // piano tiles follow every rise in the sound, rings follow the bass beat
     const src_=piano?vol.map((v,i)=>i>20&&v>.15&&v-vol[i-2]>.07&&v>=vol[i+1]?i*.05:0).filter(Boolean).concat(beats).sort((a,b)=>a-b):beats;
     const notesAt=src_.reduce((k,b)=>(!k.length||b-k[k.length-1]>=gap?k.concat(b):k),[]).filter(b=>b<len-.5);
-    const sp=[];let last_=0;const lane=notesAt.map(t=>last_=(last_+1+Math.floor(t*7.3)%3)%4),line=H*(piano?.8:D.line),w=W/4;let done,hits,combo,misses,health,flash=[0,0,0,0],saved;
+    let last_=0;const lane=notesAt.map(t=>last_=(last_+1+Math.floor(t*7.3)%3)%4),line=H*(piano?.8:D.line),w=W/4;let done,hits,combo,misses,health,flash=[0,0,0,0],saved;
     const tall=i=>Math.max(44,Math.min(H*.2,((notesAt[i+1]??len)-notesAt[i])*D.speed-6));
     const colour=`hsl(${mood[1][0]} 100% 62%)`,pct_=()=>Math.floor(hits/Math.max(1,notesAt.length)*100);
     const record=(won,title)=>{const p=pct_(),k=id+":"+(tm<0?"auto":tm)+(piano?":p":"");if(!train){S.bestTapMode={...S.bestTapMode,[k]:Math.max(S.bestTapMode?.[k]||0,p)};if(won&&hits==notesAt.length&&hits)max("perfect",1)}finish(won,p,title)};
@@ -1940,14 +1949,13 @@ async function play(id,kind){
       g.save();g.shadowColor=colour;g.strokeStyle=colour;
       for(let i=0;i<4;i++){const x=i*w+w/2,f=flash[i];
         if(piano){if(f>.05){g.globalAlpha=f*.5;g.fillStyle=colour;g.fillRect(i*w,line-60,w,90);g.globalAlpha=1}}
-        else{const r=Math.min(w*.42,44);g.shadowBlur=24+f*30;g.lineWidth=5;g.beginPath();g.arc(x,line,r,0,7);g.fillStyle=`hsla(${mood[1][0]},100%,65%,${.14+f*.6})`;g.fill();g.stroke();g.lineWidth=2;g.strokeStyle="#fff";g.stroke();g.strokeStyle=colour}
+        else{const r=Math.min(w*.42,44);g.shadowBlur=24+f*30;g.lineWidth=5;orb(x,line,r*(1+f*.25),mood[1][0],t,at(vol,t),f>.1)}
         flash[i]*=.85}
       notesAt.forEach((b,i)=>{const y=line-(b-t)*D.speed;if(done[i]||y<-30||y-(piano?tall(i):30)>H)return;const x=lane[i]*w;
         if(piano){const h=tall(i);g.shadowBlur=10;g.fillStyle="#0b0b12";g.fillRect(x+2,y-h,w-4,h);g.fillStyle=colour;g.fillRect(x+2,y-6,w-4,6)}
-        else{g.shadowBlur=18;g.fillStyle=`hsl(${hues[0]+lane[i]*30} 100% 68%)`;g.beginPath();g.arc(x+w/2,y,Math.min(w*.3,30),0,7);g.fill()}});
+        else{g.shadowBlur=18;orb(x+w/2,y,Math.min(w*.3,30),hues[0]+lane[i]*30,t+i,at(vol,t))}});
       g.restore();
-      for(const p of sp){p.r+=5;p.o-=.045;g.globalAlpha=Math.max(0,p.o);g.fillStyle=`hsl(${p.a*57} 100% 70%)`;g.beginPath();g.arc(p.x+Math.cos(p.a)*p.r,p.y+Math.sin(p.a)*p.r,4,0,7);g.fill()}
-      g.globalAlpha=1;while(sp.length&&sp[0].o<=0)sp.shift();
+      g.globalAlpha=1;drawBits();
       if(combo>4){g.fillStyle=`hsl(${combo*12} 100% 75%)`;g.textAlign="center";g.font=`bold ${30+Math.min(20,combo/2)}px sans-serif`;g.fillText(combo+"x "+(combo>29?"ON FIRE":combo>14?"GREAT":"COMBO"),W/2,H*.5)}
       if(!piano){g.fillStyle="#fff";g.textAlign="center";g.font="bold 13px sans-serif";for(let i=0;i<4;i++)g.fillText("TAP",i*w+w/2,line+66)}
       g.textBaseline="alphabetic";g.fillStyle="#fff";g.textAlign="left";g.font="14px sans-serif";g.fillText(hits+" hit, combo "+combo,12,30);
@@ -1956,7 +1964,7 @@ async function play(id,kind){
     reset=()=>{state="ready";cp=0;done={};hits=0;combo=0;misses=0;health=100;saved={done:{},hits:0};draw(0);say("Tap to start",parts(tracks[id].name)[1])};
     retry=()=>{state="ready";done={...saved.done};notesAt.forEach((b,i)=>{if(b<cp+1.2)done[i]=1});hits=saved.hits;combo=0;health=100;draw(cp);say("Tap to carry on","Back at your checkpoint")};
     act=(l,py)=>{if(state=="over")return reset();if(state=="wait")return retry();if(state=="ready")return begin(cp);if(state!="run"||l<0)return;const t=ac.currentTime-t0;flash[l]=1;
-      const n0=hits;const i=notesAt.findIndex((b,i)=>{if(done[i]||lane[i]!=l)return false;if(!piano||py==null)return Math.abs(b-t)<D.window+.03;const y=line-(b-t)*D.speed;return py>y-tall(i)-30&&py<y+30&&y>H*.3});if(i<0)return hurt(D.miss/3);done[i]=1;hits++;combo++;for(let k=0;k<14;k++)sp.push({x:l*w+w/2,y:line,a:k*.45,r:0,o:1});health=Math.min(100,health+3);if(!train)max("combo",combo)};
+      const n0=hits;const i=notesAt.findIndex((b,i)=>{if(done[i]||lane[i]!=l)return false;if(!piano||py==null)return Math.abs(b-t)<D.window+.03;const y=line-(b-t)*D.speed;return py>y-tall(i)-30&&py<y+30&&y>H*.3});if(i<0)return hurt(D.miss/3);done[i]=1;hits++;combo++;spray(l*w+w/2,line,hues[0]+l*30,28+Math.min(20,combo),7);health=Math.min(100,health+3);if(!train)max("combo",combo)};
     frame=t=>{notesAt.forEach((b,i)=>{if(!done[i]&&t-b>(piano?(H-line)/D.speed:D.window)){done[i]=1;misses++;hurt(D.miss)}});
       const now_=Math.floor(t/step)*step;if(train&&now_>cp){cp=now_;saved={done:{...done},hits}}
       draw(t);if(health<=0)record(false,"Failed at "+Math.floor(t/len*100)+"%");else if(t>=len)record(true,"You won with "+pct_()+"%")};
@@ -2118,4 +2126,9 @@ html body #news button{width:100%;padding:12px;border-radius:14px;border:0;backg
 /* iPhone: volume, level meter and equalizer can't work with direct playback, so hide them */
 if(window.IOS){document.body.classList.add("ios");document.querySelectorAll("p").forEach(p=>{if(p.textContent=="Equalizer")p.classList.add("eqtitle")})}
 </script>
+<style>
+/* song bar and tabs: same solid panel look as Settings, so nothing shows through as clashing text */
+html body nav,html body #mini{background:#1f1f24!important}
+html body[data-light] :is(nav,#mini){background:#fff!important}
+</style>
 </body></html>
