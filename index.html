@@ -2485,16 +2485,4 @@ audio.addEventListener("error",async()=>{const id=now,from=at;if(!id||!db||tries
 show();
 })();
 </script>
-<style>
-/* Smoothly reveal the readable song-card treatment while playback is active. */
-#v-home li{position:relative;isolation:isolate}
-#v-home li::before{
-  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
-  border-radius:18px;background:rgba(0,0,0,.48);
-  opacity:0;transform:scale(.985);
-  transition:opacity 260ms ease,transform 320ms cubic-bezier(.2,.8,.2,1);
-}
-body.playing #v-home li::before{opacity:1;transform:scale(1)}
-@media(prefers-reduced-motion:reduce){#v-home li::before{transition:none}}
-</style>
 </body></html>
