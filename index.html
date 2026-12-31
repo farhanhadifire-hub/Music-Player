@@ -1,6 +1,9 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Chromewave">
 <title>Chromewave</title>
 <style>
 *{box-sizing:border-box}[hidden]{display:none!important}
@@ -82,7 +85,7 @@ textarea{width:100%;height:120px;background:#000a;color:#fff;border:1px solid #f
 .ava.edit{position:relative;display:block;padding:0;width:64px!important;height:64px!important;border-radius:50%!important;background-size:cover!important}
 .edit span{position:absolute;right:-4px;bottom:-4px;background:#fff;color:#000;border-radius:50%;padding:5px}.edit span svg{width:14px;height:14px}
 .tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}.tiles div{padding:14px;border-radius:16px;background:#8882;overflow-wrap:anywhere}.tiles b{font-size:22px}
-#v-stats ol{list-style:none;padding:0;margin:0}#v-stats ol>li{justify-content:space-between;flex-wrap:nowrap}.rank{width:20px;flex:none}
+#v-stats ol{list-style:none;padding:0;margin:0}#v-stats ol>li{justify-content:space-between;flex-wrap:nowrap}#v-stats ol>li .t{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis}html body #v-stats ol>li .t{border-radius:0;padding-inline:6px;text-align:left}#v-stats ol>li>small{flex:none;white-space:nowrap}.rank{width:24px;flex:none;text-align:center;font-variant-numeric:tabular-nums}
 #more>summary{list-style:none;text-align:center;font-size:24px}
 
 #splash{background:linear-gradient(115deg,transparent 30%,#fff9 41%,transparent 47%,transparent 62%,#fff4 66%,transparent 72%),linear-gradient(180deg,#000,#3a3d42 30%,#d9dde2 49%,#000 51%,#15171a 75%,#6b7077)}
@@ -1492,6 +1495,11 @@ html body nav button{padding-inline:8px}
 let SYNC_URL="https://chromewave-b0456-default-rtdb.firebaseio.com";
 // ---- PATCH NOTES: add each new update to the TOP of this list ----
 const PATCHES=[
+["v1.5",{
+"Wave Flight":["Choose Easy, Medium, Hard, Ultra Hard or Chaos","The wave now rises and falls live with volume and bass","New lasers: moving, sweeping, bass-nudged and gates","Ultra Hard and Chaos add extra bass and volume","Best score saved for each difficulty"],
+"Beat Tap":["Music notes to tap, with a simple glowing tap edge","Auto, Easy, Medium and Hard","A health bar: you fail if it runs out"],
+"Both games":["Pause button","Training mode with checkpoints"],
+"Look and feel":["New app icon for your home screen","Apple-style tab bar, buttons and settings list","Fixed numbers overlapping pictures in the top 25"]}],
 ["v1.04",{
 "Wave Flight":["Lasers that pulse with volume and bass"],
 "Beat Tap":["Much bigger volume wave","Clear, bright tap targets"],
@@ -1655,13 +1663,16 @@ html body #v-games .gamecard{display:block;width:100%;text-align:left;margin:14p
 html body #v-games .gamecard.tap{background:linear-gradient(135deg,#b4235a,#c2540a)}
 #v-games .gamecard b{display:block;font-size:24px}#v-games .gamecard small{display:block;margin:6px 70px 14px 0;color:#fff;opacity:.9}
 #v-games .gamecard i{position:absolute;right:14px;top:4px;font:80px serif;opacity:.3}#v-games .gamecard em{font-style:normal;font-weight:700;background:#fff;color:#000;padding:6px 16px;border-radius:99px;display:inline-block}
+#v-games .modes{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}html body #v-games .modes button{flex:1 0 28%;font-weight:700;font-size:12px;padding:10px 6px}
+#v-games .modes button[aria-pressed="true"]{background:#fff;color:#000}
+#game>button.pausebtn{right:84px}#game .paused{position:absolute;inset:0;background:#000c;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}#game .paused button{min-width:180px;padding:14px}
 #v-games ul{padding:0}#v-games ul li{display:grid;grid-template-columns:1fr auto;gap:6px 10px;align-items:center;background:#000a;border:1px solid #fff3;border-radius:18px;padding:12px 14px;margin:10px 0}
 #v-games li .t{text-align:left}#v-games .tag{font:700 11px sans-serif;background:#ddd;color:#000;border-radius:99px;padding:4px 10px}
 #v-games .best{height:6px;background:#fff2;border-radius:9px;overflow:hidden}#v-games .best div{height:100%;background:#fff}
 #v-games input[type=search]{width:100%}
 #week{padding:calc(16px + env(safe-area-inset-top)) 20px 30px}#week>div{max-width:440px;margin:auto}
 #week section{margin:22px 0;animation:up .6s both}
-.rank{font-size:44px;font-weight:700;display:inline-block;animation:pop .7s both}
+.wkrank{font-size:44px;font-weight:700;display:inline-block;animation:pop .7s both}
 .bar{height:10px;border-radius:9px;background:linear-gradient(90deg,#7cc7ff,#c48cff);transform-origin:left;animation:grow 1s both}
 @keyframes up{from{opacity:0;transform:translateY(30px)}}@keyframes pop{from{opacity:0;transform:scale(.2)}}@keyframes grow{from{transform:scaleX(0)}}
 </style>
@@ -1698,7 +1709,7 @@ async function review(){
   [["Listening time","s",mins],["Songs played","p",v=>v],["Games won","w",v=>v]].forEach(([title,k,show],i)=>{
     const sec=el("section",{},box),list=[...people].sort((a,b)=>b.w[k]-a.w[k]),mine=people[0].w[k],place=1+list.filter(x=>x.w[k]>mine).length,top=Math.max(1,list[0].w[k]);
     sec.style.animationDelay=i*.7+"s";el("h3",{textContent:title},sec);
-    const r=el("span",{className:"rank",textContent:"#"+place},sec);r.style.animationDelay=i*.7+.4+"s";el("small",{textContent:people.length>1?"of "+people.length:"Add friends to compare"},sec);
+    const r=el("span",{className:"wkrank",textContent:"#"+place},sec);r.style.animationDelay=i*.7+.4+"s";el("small",{textContent:people.length>1?"of "+people.length:"Add friends to compare"},sec);
     list.forEach((x,n)=>{el("div",{textContent:x.name+": "+show(x.w[k])},sec);const b=el("div",{className:"bar"},sec);b.style.width=Math.max(2,x.w[k]/top*100)+"%";b.style.animationDelay=i*.7+.5+n*.15+"s"})});
   if(old)el("small",{textContent:old+(old==1?" friend is":" friends are")+" left out. Ask for a new friend code to include them."},box);
 }
@@ -1743,13 +1754,20 @@ goalBox.firstChild.addEventListener("click",()=>{check();goalList.textContent=""
   el("small",{textContent:w+" ("+Math.floor(Math.min(p(),t))+" of "+t+"). Reward: "+r},e)}});
 const st=$("v-stats"),keepGoals=()=>{if(goalBox.parentElement!=st)st.append(goalBox)};new MutationObserver(keepGoals).observe(st,{childList:true});keepGoals();
 const names={flight:"Wave Flight",tap:"Beat Tap"};
+const FLIGHT=[
+ {name:"EASY",hue:[150,190],speed:130,every:3.6,gap:200,low:45,amp:.16,rip:10,slew:.02,types:["top","low"]},
+ {name:"MEDIUM",hue:[40,20],speed:145,every:2.8,gap:165,low:58,amp:.21,rip:15,slew:.025,types:["top","low"]},
+ {name:"HARD",hue:[350,290],speed:165,every:2.3,gap:155,low:65,amp:.25,rip:20,slew:.028,types:["top","beam","low","nudge"]},
+ {name:"ULTRA HARD",hue:[280,240],speed:215,every:1.7,gap:140,low:70,amp:.28,rip:24,slew:.03,extra:1,boost:9,loud:1.2,types:["top","gate","beam","low","sweep","nudge"]},
+ {name:"CHAOS",hue:[310,0],speed:270,every:1.35,gap:145,low:65,amp:.32,rip:28,slew:.034,extra:1,boost:9,loud:1.4,sudden:1,types:["top","low","gate","nudge","low","sweep","top","beam"]}];
+const TAP=[{name:"EASY",line:.84,speed:220,window:.22,gap:.6,miss:8},{name:"MEDIUM",line:.73,speed:320,window:.17,gap:.45,miss:11},{name:"HARD",line:.62,speed:450,window:.13,gap:.35,miss:15}];
 const levels=[["EASY",[150,190]],["MEDIUM",[40,20]],["HARD",[350,290]]];
-const bestOf=(game,id)=>(game=="tap"?S.bestTap:S.best)?.[id]||0;
+const bestOf=(game,id)=>(game=="tap"?S.bestTapMode?.[id+":"+((S.tapMode??-1)<0?"auto":S.tapMode)]:S.bestMode?.[id+":"+(S.mode??1)])||0;
 async function menu(){
   check();const accounts=db?await req(store("state").get("accounts"))||{}:{};
   page.textContent="";const head=el("div",{className:"head"},page);
   if(!picked){el("h2",{textContent:"Games"},head);
-    for(const [k,d] of [["flight","Fly over one long wave shaped by the song's volume and bass."],["tap","Tap the lanes in time with the beat. Hit 70% to win."]]){
+    for(const [k,d] of [["flight","Fly over one long wave shaped by the song's volume and bass."],["tap","Tap the lanes in time with the beat. Don’t let your health run out."]]){
       const b=el("button",{className:"gamecard "+k,onclick:()=>{picked=k;menu()}},page);el("i",{textContent:k=="tap"?"◎":"♪"},b);el("b",{textContent:names[k]},b);el("small",{textContent:d},b);el("em",{textContent:"Play ›"},b)}
     el("h3",{textContent:"Your style"},page);
     for(const [label,set,key] of [["Character",looks,"look"],["Wave colour",waves,"wave"]]){const s=el("select",{},el("label",{textContent:label+" "},el("p",{},page)));
@@ -1760,6 +1778,12 @@ async function menu(){
     const rows=[["You",S.wins||0],...(S.friends||[]).map(f=>f.local?[accounts[f.id]?.acc?.name||f.name,accounts[f.id]?.wins||0]:[f.name,f.wins||0])].sort((a,b)=>b[1]-a[1]);
     const o=el("ol",{},page);rows.forEach(([n,w])=>el("li",{textContent:n+": "+w},o));return}
   const back=el("button",{className:"round",textContent:"‹",onclick:()=>{picked=null;menu()}},head);back.setAttribute("aria-label","Back to games");el("h2",{textContent:names[picked]},head);
+  if(picked=="flight"){const bar=el("div",{className:"modes"},page);bar.setAttribute("role","group");bar.setAttribute("aria-label","Difficulty");
+    FLIGHT.forEach((m,i)=>{const b=el("button",{textContent:m.name,onclick:()=>{S.mode=i;saveS();menu()}},bar),on=i==(S.mode??1);b.setAttribute("aria-pressed",on);if(on){b.style.background=`hsl(${m.hue[0]} 90% 60%)`;b.style.color="#000"}})}
+  if(picked=="tap"){const bar=el("div",{className:"modes"},page);bar.setAttribute("role","group");bar.setAttribute("aria-label","Difficulty");
+    [["AUTO",-1],["EASY",0],["MEDIUM",1],["HARD",2]].forEach(([n,i])=>{const b=el("button",{textContent:n,onclick:()=>{S.tapMode=i;saveS();menu()}},bar);b.setAttribute("aria-pressed",i==(S.tapMode??-1))});
+    el("small",{textContent:"Auto matches the song. Harder levels move the tap line up and the notes faster."},page)}
+  const opt=el("label",{className:"opt"},page),tr=el("input",{type:"checkbox",checked:!!S.train},opt);el("span",{textContent:"Training mode: carry on from a checkpoint when you fail. Scores don't count."},opt);tr.onchange=()=>{S.train=tr.checked;saveS()};
   const row=el("div",{className:"row"},page);
   const pick=el("select",{},row);pick.setAttribute("aria-label","Playlist to play");Object.keys(S.lists).forEach(n=>pick.add(new Option(n,n,false,n==list)));
   const sort=el("select",{},row);sort.setAttribute("aria-label","Sort songs");["Title","Artist","Best score"].forEach(n=>sort.add(new Option(n,n,false,n==order)));
@@ -1769,7 +1793,7 @@ async function menu(){
     const ids=(S.lists[list]||S.lists["My songs"]).filter(i=>tracks[i]&&tracks[i].name.toLowerCase().includes(q));
     ids.sort((a,b)=>order=="Best score"?bestOf(picked,b)-bestOf(picked,a):parts(tracks[a].name)[order=="Artist"?0:1].localeCompare(parts(tracks[b].name)[order=="Artist"?0:1]));
     if(!ids.length)el("li",{textContent:q?"No songs match that.":"Add songs to this playlist to play."},u);
-    ids.forEach(id=>{const [a,t]=parts(tracks[id].name),li=el("li",{},u),b=el("button",{className:"t",textContent:t,onclick:()=>play(id,picked)},li);el("small",{textContent:a},b);const m=levels[S.diff?.[id]],tag=el("span",{className:"tag",textContent:m?m[0]:"NEW"},li);if(m)tag.style.background=`hsl(${m[1][0]} 90% 60%)`;
+    ids.forEach(id=>{const [a,t]=parts(tracks[id].name),li=el("li",{},u),b=el("button",{className:"t",textContent:t,onclick:()=>play(id,picked)},li);el("small",{textContent:a},b);const m=picked=="tap"&&levels[S.diff?.[id]],tag=el("span",{className:"tag",textContent:m?m[0]:""},li);tag.hidden=!m;if(m)tag.style.background=`hsl(${m[1][0]} 90% 60%)`;
       const best=bestOf(picked,id),bar=el("div",{className:"best"},li);el("div",{},bar).style.width=best+"%";el("small",{textContent:"Best "+best+"%"},li)})};
   pick.onchange=()=>{list=pick.value;fill()};sort.onchange=()=>{order=sort.value;fill()};find.oninput=()=>{query=find.value;fill()};fill();
 }
@@ -1787,24 +1811,28 @@ function analyse(buf){
 async function play(id,kind){
   audio.pause();window.ambientStop?.();window.gaming=true;
   const o=el("div",{id:"game"},document.body),c=el("canvas",{},o),g=c.getContext("2d"),ac=new(window.AudioContext||window.webkitAudioContext)();ac.resume();
-  let raf,src,dead=false,state="load",t0=0,prev=0,act=()=>{},reset=()=>{},frame=()=>{};
+  let raf,src,dead=false,state="load",t0=0,prev=0,act=()=>{},reset=()=>{},retry=()=>{},frame=()=>{},paused=false,cp=0,step=10,sheet=null;const train=!!S.train;
   const halt=()=>{cancelAnimationFrame(raf);try{src?.stop()}catch(e){}src=null};
   const quit=()=>{if(dead)return;dead=true;halt();ac.close();o.remove();window.gaming=false;removeEventListener("keydown",keys,true);document.removeEventListener("visibilitychange",hide);menu()};
   el("button",{textContent:"Exit",onclick:quit},o);
+  const resume=()=>{paused=false;sheet?.remove();sheet=null;prev=0;ac.resume()};
+  const pause=()=>{if(state!="run"||paused)return;paused=true;ac.suspend();sheet=el("div",{className:"paused"},o);el("h2",{textContent:"Paused"},sheet);el("button",{textContent:"Continue",onclick:resume},sheet);el("button",{textContent:"Go back",onclick:quit},sheet)};
+  el("button",{textContent:"Pause",className:"pausebtn",onclick:pause},o);
   ["touchstart","touchend","mousedown","mouseup","pointerdown","pointermove"].forEach(n=>o.addEventListener(n,e=>e.stopPropagation()));
-  const keys=e=>{e.stopImmediatePropagation();if(e.key=="Escape")return quit();const lane="dfjk".indexOf(e.key.toLowerCase()),flap=e.key==" "||e.key=="ArrowUp";
+  const keys=e=>{e.stopImmediatePropagation();if(e.key=="Escape")return paused?resume():state=="run"?pause():quit();if(paused)return;const lane="dfjk".indexOf(e.key.toLowerCase()),flap=e.key==" "||e.key=="ArrowUp";
     if(!e.repeat&&(kind=="tap"?lane>=0:flap)){e.preventDefault();ac.resume();act(lane)}};
-  const hide=()=>{if(document.hidden)ac.suspend()};
+  const hide=()=>{if(document.hidden)pause()};
   addEventListener("keydown",keys,true);document.addEventListener("visibilitychange",hide);
   const W=c.width=Math.min(innerWidth,600),H=c.height=innerHeight;c.style.maxWidth="600px";c.style.margin="auto";
-  const say=(a,b="")=>{g.fillStyle="#fff";g.textAlign="center";g.font="bold 22px sans-serif";g.fillText(a,W/2,H*.3);g.font="14px sans-serif";g.fillText(b,W/2,H*.3+28)};
+  const say=(a,b="")=>{g.fillStyle="#fff";g.textBaseline="alphabetic";g.textAlign="center";g.font="bold 22px sans-serif";g.fillText(a,W/2,H*.3);g.font="14px sans-serif";g.fillText(b,W/2,H*.3+28)};
   say("Reading the song…");
   let buf;try{buf=await ac.decodeAudioData(await tracks[id].file.arrayBuffer())}catch(e){g.clearRect(0,0,W,H);return say("This song can't be played here.","Press Exit and pick another.")}
   if(dead)return;
+  step=Math.max(5,Math.min(15,buf.duration/8));
   const {vol,bass,beats,level}=analyse(buf),len=buf.duration,at=(e,t)=>e[Math.max(0,Math.min(e.length-1,Math.floor(t*20)))]||0;
-  const mood=levels[level],own=S.wave&&S.wave!="Ocean wave"&&owned(S.wave),hues=own?waves[S.wave]:mood[1];
+  const mode=S.mode??1,tm=S.tapMode??-1,mood=kind=="flight"?[FLIGHT[mode].name,FLIGHT[mode].hue]:levels[tm<0?level:tm],own=S.wave&&S.wave!="Ocean wave"&&owned(S.wave),hues=own?waves[S.wave]:mood[1];
   S.diff={...S.diff,[id]:level};saveS();
-  const badge=()=>{g.fillStyle=`hsl(${mood[1][0]} 90% 60%)`;g.fillRect(W/2-38,12,76,24);g.fillStyle="#000";g.textAlign="center";g.font="bold 13px sans-serif";g.fillText(mood[0],W/2,29)};
+  const badge=()=>{g.fillStyle=`hsl(${mood[1][0]} 90% 60%)`;g.fillRect(W/2-50,68,100,24);g.fillStyle="#000";g.textAlign="center";g.font="bold 13px sans-serif";g.fillText(mood[0],W/2,85)};
   function backdrop(t){
     const b=at(bass,t),s=g.createLinearGradient(0,0,0,H);s.addColorStop(0,`hsl(${mood[1][1]} 60% 6%)`);s.addColorStop(.6,`hsl(${mood[1][0]} 65% ${13+b*11}%)`);s.addColorStop(1,"#05060a");g.fillStyle=s;g.fillRect(0,0,W,H);
     for(let i=0;i<60;i++){g.globalAlpha=.25+.6*Math.abs(Math.sin(t*1.5+i));g.fillStyle="#fff";g.fillRect((i*137-t*6)%W+(i*137-t*6<0?W:0),(i*89)%(H*.6),2,2)}
@@ -1813,65 +1841,92 @@ async function play(id,kind){
     g.globalAlpha=.14;g.fillStyle=`hsl(${hues[1]} 90% 65%)`;for(let i=0;i<24;i++){const h=H*(.08+.18*at(vol,t+i*.21));g.fillRect(i*W/24+1,H-h-H*.12,W/24-3,h+H*.12)}
     g.globalAlpha=1;
   }
-  const finish=(won,pct,title)=>{state="over";halt();const best=kind=="tap"?(S.bestTap||(S.bestTap={})):(S.best||(S.best={}));best[id]=Math.max(best[id]||0,pct);
+  const finish=(won,pct,title)=>{halt();
+    if(train){state=won?"over":"wait";return say(won?"Training complete":title,won?"Tap to play again":"Tap to go back to your checkpoint")}
+    state="over";const best=kind=="tap"?(S.bestTap||(S.bestTap={})):(S.best||(S.best={}));best[id]=Math.max(best[id]||0,pct);
     add("played");const h=new Date().getHours();if(h>=5&&h<7)max("early",1);
     if(won){S.wins=(S.wins||0)+1;const d=S.daily||(S.daily={}),n=new Date(),k=n.getFullYear()+"-"+(n.getMonth()+1)+"-"+n.getDate();(d[k]||(d[k]={s:0,p:0,w:0})).w++;
       GS().songs={...GS().songs,[id]:1};GS().cur=(GS().cur||0)+1;max("row",GS().cur);if(len>240)max("long",1);if(h<5)max("night",1)}
     else{GS().cur=0;if(kind=="flight"&&pct>=90)max("close",1)}
     saveS();check();say(title,"Tap to play again")};
-  const begin=()=>{state="run";src=ac.createBufferSource();src.buffer=buf;src.connect(ac.destination);src.start();t0=ac.currentTime;prev=0;raf=requestAnimationFrame(loop)};
+  const begin=(from=0)=>{state="run";src=ac.createBufferSource();src.buffer=buf;const M=kind=="flight"&&FLIGHT[mode];
+    if(M&&M.boost){const eq=ac.createBiquadFilter(),vol_=ac.createGain(),lim=ac.createDynamicsCompressor();eq.type="lowshelf";eq.frequency.value=150;eq.gain.value=M.boost;vol_.gain.value=M.loud;lim.threshold.value=-3;lim.ratio.value=20;
+      src.connect(eq);eq.connect(vol_);vol_.connect(lim);lim.connect(ac.destination)}else src.connect(ac.destination);src.start(0,from);t0=ac.currentTime-from;prev=0;raf=requestAnimationFrame(loop)};
   const loop=ms=>{if(state!="run")return;raf=requestAnimationFrame(loop);const dt=Math.min(.033,(ms-(prev||ms))/1000);prev=ms;if(ac.state!="running")return;frame(ac.currentTime-t0,dt)};
   if(kind=="flight"){
-    // one continuous wave: height follows volume and bass, and never climbs faster than the character can
-    const h=[];let last=H*.14;for(let i=0;i<vol.length+400;i++){const t=i*.05,ease=Math.max(0,Math.min(1,(t-2)/4));let s=0,b=0;for(let j=-4;j<=4;j++){s+=at(vol,t+j*.05);b+=at(bass,t+j*.05)}
-      const want=t<len?H*(.14+ease*(.3*s/9+.24*b/9)):H*.14;last+=Math.max(-7,Math.min(7,want-last));h.push(last)}
-    const speed=140,bx=W*.25,wave=t=>{const x=Math.max(0,t*20),i=Math.floor(x),a=h[Math.min(i,h.length-1)],z=h[Math.min(i+1,h.length-1)];return a+(z-a)*(x-i)+Math.sin(t*9)*3};
-    const icon=looks[S.look&&owned(S.look)?S.look:"Music note"];let y,v,got,taken,skim;
-    const loud=t=>(at(vol,t)+at(bass,t))/2;
-    // top lasers leave a gap of at least 150 above the wave; bottom lasers are at most 85 tall, so both can always be passed
-    const lasers=[];for(let t=7;t<len-1.5;t+=[3.4,2.8,2.3][level]){const top=lasers.length%2==0,k=loud(t);lasers.push({t,top,size:top?200-50*k:45+40*k})}
-    const notes=[];for(let t=5;t<len-1;t+=2.4)if(!lasers.some(l=>Math.abs(l.t-t)<.6))notes.push({t,up:45+(notes.length*53%90)});
-    const tip=l=>H-wave(l.t)-l.size;
+    const M=FLIGHT[mode],bx=W*.25,speed=M.speed;
+    // the wave stays in place and rises and falls with the music; rise speed is capped so it can be out-flown
+    const env=[];let e=0;for(let i=0;i<vol.length;i++){const want=vol[i]*.55+bass[i]*.45;e+=Math.max(-M.slew,Math.min(M.slew,want-e));env.push(e)}
+    const level_=t=>{const x=Math.max(0,t*20),i=Math.floor(x),a=env[Math.min(i,env.length-1)]||0,z=env[Math.min(i+1,env.length-1)]||0;return a+(z-a)*(x-i)};
+    const floorAt=(x,t)=>{const k=level_(t),ease=Math.max(0,Math.min(1,(t-1)/3));let h=H*.14+ease*(H*M.amp*k+M.rip*k*Math.sin(x*.025-t*4));
+      if(M.extra)h+=ease*M.rip*.45*level_(t)*Math.sin(x*.07+t*6.5);return h};
+    const icon=looks[S.look&&owned(S.look)?S.look:"Music note"];let y,v,got,skim;
+    const lasers=[];let n=0;for(let t=6;t<len-1.5;t+=M.every,n++){const type=M.types[n%M.types.length],r=(n*.618)%1;
+      lasers.push({t,type,r,react:M.sudden?.55+r*.45:99})}
+    // blocked heights above the wave; there is always a way past every one
+    const zones=(l,t)=>{const b=at(bass,t),g_=M.gap;switch(l.type){
+      case"top":return[[g_,2000]];
+      case"low":return[[0,M.low]];
+      case"nudge":return[[g_+b*28,2000]];
+      case"beam":return[[92,104]];
+      case"sweep":{const c=105+Math.sin(t*3+l.r*6)*55;return[[c-7,c+7]]}
+      case"gate":{const lo=35+l.r*40;return[[0,lo],[lo+g_-20,2000]]}}};
+    const where=(l,t)=>bx+(l.t-t)*speed*(l.type=="beam"?1.35:1);
+    const half=l=>l.type=="beam"?34:3;
+    const notes=[];for(let t=5;t<len-1;t+=2.4)if(!lasers.some(l=>Math.abs(l.t-t)<.5))notes.push({t,up:45+(notes.length*53%90)});
+    const colour=`hsl(${mood[1][0]} 95% 62%)`,hot=mode>2?"#ff2df0":"#ff2d55";
     const draw=t=>{backdrop(t);
       const fill=g.createLinearGradient(0,H*.3,0,H);fill.addColorStop(0,`hsl(${hues[0]} 95% 62%)`);fill.addColorStop(1,`hsl(${hues[1]} 80% 22%)`);
-      g.beginPath();g.moveTo(0,H);for(let x=0;x<=W+6;x+=6)g.lineTo(x,H-wave(t+(x-bx)/speed));g.lineTo(W,H);g.fillStyle=fill;g.fill();
-      g.beginPath();for(let x=0;x<=W+6;x+=6)g.lineTo(x,H-wave(t+(x-bx)/speed));g.strokeStyle="#fff";g.lineWidth=3;g.stroke();
-      const pulse=at(bass,t),vl=at(vol,t);
-      for(const l of lasers){const x=bx+(l.t-t)*speed;if(x<-20||x>W+20)continue;const end=tip(l),from=l.top?0:H-wave(l.t),w=4+pulse*8;
-        g.save();g.shadowColor="#ff2d55";g.shadowBlur=10+vl*25;g.fillStyle="#ff2d55";g.fillRect(x-w/2,Math.min(from,end),w,Math.abs(end-from));
-        g.fillStyle="#fff";g.fillRect(x-1.5,Math.min(from,end),3,Math.abs(end-from));g.beginPath();g.arc(x,end,5+vl*4,0,7);g.fill();g.restore()}
-      g.textAlign="center";g.textBaseline="middle";g.font="22px sans-serif";g.fillStyle="#ffe27a";notes.forEach(n=>{const x=bx+(n.t-t)*speed;if(!n.hit&&x>-20&&x<W+20)g.fillText("♫",x,H-wave(n.t)-n.up)});
-      g.save();g.translate(bx,y);g.rotate(Math.max(-.35,Math.min(.35,v/900)));g.shadowColor=`hsl(${hues[0]} 100% 70%)`;g.shadowBlur=18;g.fillStyle="#fff";g.font=icon=="♪"?"bold 40px serif":"28px sans-serif";g.fillText(icon,0,0);g.restore();g.textBaseline="alphabetic";
+      g.beginPath();g.moveTo(0,H);for(let x=0;x<=W+6;x+=6)g.lineTo(x,H-floorAt(x,t));g.lineTo(W,H);g.fillStyle=fill;g.fill();
+      g.beginPath();for(let x=0;x<=W+6;x+=6)g.lineTo(x,H-floorAt(x,t));g.strokeStyle="#fff";g.lineWidth=3;g.stroke();
+      const pulse=at(bass,t),loud=at(vol,t);
+      for(const l of lasers){const x=where(l,t);if(x<-60||x>W+60||l.t-t>l.react||(l.t>safe-.5&&l.t<safe+1.5))continue;const f=H-floorAt(x,t),w=4+pulse*6,flat=l.type=="beam"||l.type=="sweep";
+        g.save();g.shadowColor=hot;g.shadowBlur=10+loud*22;
+        for(const [lo,hi] of zones(l,t)){const top=Math.max(0,f-hi),h=f-lo-top,wide=flat?(l.type=="beam"?68:56):w;
+          g.fillStyle=hot;g.fillRect(x-wide/2,top,wide,h);g.fillStyle="#fff";if(flat)g.fillRect(x-wide/2,top+h/2-2,wide,4);else{g.fillRect(x-1.5,top,3,h);g.beginPath();g.arc(x,lo?f-lo:f-hi,6,0,7);g.fill()}}
+        g.restore()}
+      g.textAlign="center";g.textBaseline="middle";g.font="22px sans-serif";g.fillStyle="#ffe27a";notes.forEach(o=>{const x=bx+(o.t-t)*speed;if(!o.hit&&x>-20&&x<W+20)g.fillText("♫",x,H-floorAt(x,t)-o.up)});
+      g.save();g.translate(bx,y);g.rotate(Math.max(-.35,Math.min(.35,v/900)));g.shadowColor=colour;g.shadowBlur=18;g.fillStyle="#fff";g.font=icon=="♪"?"bold 40px serif":"28px sans-serif";g.fillText(icon,0,0);g.restore();g.textBaseline="alphabetic";
       g.fillStyle="#fff";g.textAlign="left";g.font="14px sans-serif";g.fillText(Math.min(100,Math.floor(t/len*100))+"%   ♫ "+got,12,30);badge()};
-    reset=()=>{state="ready";y=H*.45;v=0;got=0;skim=0;notes.forEach(n=>n.hit=false);draw(0);say("Tap to fly",parts(tracks[id].name)[1])};
-    act=()=>{if(state=="over")return reset();if(state=="ready")begin();if(state=="run")v=-300};
-    frame=(t,dt)=>{const floor=H-wave(t),high=floor-y>H*.34;v+=(high?2400:850)*dt;y+=v*dt;if(y<14){y=14;v=0}
-      for(const n of notes)if(!n.hit&&Math.abs(n.t-t)*speed<22&&Math.abs(H-wave(n.t)-n.up-y)<26){n.hit=true;got++;add("notes")}
-      if(floor-y<45&&t>4){skim+=dt;if(skim>=1){skim-=1;add("skim")}}
-      draw(t);const zap=lasers.some(l=>Math.abs(l.t-t)*speed<13&&(l.top?y-10<tip(l):y+10>tip(l)));
-      if(zap||y+11>floor){const p=Math.min(99,Math.floor(t/len*100));finish(false,p,(zap?"Zapped at ":"You reached ")+p+"%")}else if(t>=len)finish(true,100,"You won!")};
-    c.addEventListener("pointerdown",e=>{e.preventDefault();ac.resume();act()});
+    let safe=-9;const done_=(won,p,msg)=>{const k=id+":"+mode;if(!train)S.bestMode={...S.bestMode,[k]:Math.max(S.bestMode?.[k]||0,p)};finish(won,p,msg)};
+    const place=t=>{state="ready";y=H-floorAt(bx,t)-110;v=0;draw(t)};
+    retry=()=>{safe=cp;place(cp);say("Tap to carry on","Back at your checkpoint")};
+    reset=()=>{cp=0;safe=-9;got=0;skim=0;notes.forEach(o=>o.hit=false);place(0);say("Tap to fly",parts(tracks[id].name)[1])};
+    act=()=>{if(state=="over")return reset();if(state=="wait")return retry();if(state=="ready")begin(cp);if(state=="run")v=-300};
+    frame=(t,dt)=>{const f=H-floorAt(bx,t),high=f-y>H*.34;v+=(high?2400:850)*dt;y+=v*dt;if(y<14){y=14;v=0}
+      for(const o of notes)if(!o.hit&&Math.abs(o.t-t)*speed<22&&Math.abs(H-floorAt(bx,t)-o.up-y)<26){o.hit=true;got++;if(!train)add("notes")}
+      if(f-y<45&&t>4){skim+=dt;if(skim>=1){skim-=1;if(!train)add("skim")}}
+      if(train)cp=Math.max(cp,Math.floor(t/step)*step);
+      draw(t);const up=f-y,zap=lasers.some(l=>!(l.t>safe-.5&&l.t<safe+1.5)&&Math.abs(where(l,t)-bx)<half(l)+9&&zones(l,t).some(([lo,hi])=>up+9>lo&&up-9<hi));
+      const p=Math.min(99,Math.floor(t/len*100));
+      if(zap||y+11>f)done_(false,p,(zap?"Zapped at ":"You reached ")+p+"%");else if(t>=len)done_(true,100,"You won!")};
+    c.addEventListener("pointerdown",e=>{e.preventDefault();if(paused)return;ac.resume();act()});
   }else{
-    const lane=beats.map((t,i)=>(Math.floor(t*7.3)+i)%4),line=H*.82,w=W/4;let done,hits,combo,misses,flash=[0,0,0,0];
+    const D=TAP[tm<0?level:tm];
+    const notesAt=beats.filter((b,i,a)=>i==0||b-a[i-1]>=0).reduce((k,b)=>(!k.length||b-k[k.length-1]>=D.gap?k.concat(b):k),[]);
+    const lane=notesAt.map((t,i)=>(Math.floor(t*7.3)+i)%4),line=H*D.line,w=W/4;let done,hits,combo,misses,health,flash=[0,0,0,0],saved;
+    const colour=`hsl(${mood[1][0]} 100% 62%)`,pct_=()=>Math.floor(hits/Math.max(1,notesAt.length)*100);
+    const record=(won,title)=>{const p=pct_(),k=id+":"+(tm<0?"auto":tm);if(!train){S.bestTapMode={...S.bestTapMode,[k]:Math.max(S.bestTapMode?.[k]||0,p)};if(won&&hits==notesAt.length&&hits)max("perfect",1)}finish(won,p,title)};
     const draw=t=>{backdrop(t);
-      const mid=H*.42,amp=x=>8+at(vol,t+(x/W-.5)*2)*H*.17;
+      const mid=H*.32,amp=x=>8+at(vol,t+(x/W-.5)*2)*H*.14;
       g.beginPath();for(let x=0;x<=W;x+=6)g.lineTo(x,mid-amp(x)*(.75+.25*Math.sin(x*.06+t*9)));for(let x=W;x>=0;x-=6)g.lineTo(x,mid+amp(x)*(.75+.25*Math.sin(x*.05-t*8)));g.closePath();
       g.fillStyle=`hsla(${hues[0]},95%,60%,.38)`;g.fill();g.strokeStyle=`hsl(${hues[0]} 100% 72%)`;g.lineWidth=3;g.stroke();
-      // everything under the tap line is plain black so the targets stand out
-      g.fillStyle="#000";g.fillRect(0,line-44,W,H-line+44);
-      for(let i=0;i<4;i++){g.strokeStyle="#ffffff2a";g.lineWidth=1;g.beginPath();g.moveTo(i*w,60);g.lineTo(i*w,H);g.stroke()}
-      g.save();g.shadowColor="#fff";g.shadowBlur=22;g.fillStyle="#fff";g.fillRect(0,line-3,W,6);
-      for(let i=0;i<4;i++){const x=i*w+w/2,r=Math.min(36,w/2-6);g.beginPath();g.arc(x,line,r+flash[i]*8,0,7);g.fillStyle=flash[i]>.15?"#fff":"#000";g.fill();g.strokeStyle="#fff";g.lineWidth=7;g.stroke();
-        g.fillStyle=flash[i]>.15?"#000":"#fff";g.textAlign="center";g.textBaseline="middle";g.font="bold 20px sans-serif";g.fillText("DFJK"[i],x,line);flash[i]*=.85}
-      g.restore();g.textBaseline="alphabetic";g.textAlign="center";g.fillStyle="#fff";g.font="bold 18px sans-serif";g.fillText("▲  TAP HERE  ▲",W/2,line+68);
-      beats.forEach((b,i)=>{const y=line-(b-t)*260;if(!done[i]&&y>-20&&y<H){g.fillStyle=Math.abs(b-t)<.17?"#fff":`hsl(${hues[0]+lane[i]*30} 100% 62%)`;g.beginPath();g.arc(lane[i]*w+w/2,y,21,0,7);g.fill()}});
-      g.fillStyle="#fff";g.textAlign="left";g.font="14px sans-serif";g.fillText(hits+" hit, combo "+combo,12,30);badge()};
-    reset=()=>{state="ready";done={};hits=0;combo=0;misses=0;draw(0);say("Tap to start",parts(tracks[id].name)[1])};
-    act=l=>{if(state=="over")return reset();if(state=="ready")return begin();if(state!="run"||l<0)return;const t=ac.currentTime-t0;flash[l]=1;
-      const i=beats.findIndex((b,i)=>!done[i]&&lane[i]==l&&Math.abs(b-t)<.17);if(i<0){combo=0;return}done[i]=1;hits++;combo++;max("combo",combo)};
-    frame=t=>{beats.forEach((b,i)=>{if(!done[i]&&t-b>.17){done[i]=1;misses++;combo=0}});draw(t);
-      if(t>=len){const p=Math.floor(hits/Math.max(1,beats.length)*100);if(hits==beats.length&&hits)max("perfect",1);finish(p>=70,p,(p>=70?"You won with ":"You hit ")+p+"%")}};
-    c.addEventListener("pointerdown",e=>{e.preventDefault();ac.resume();const r=c.getBoundingClientRect();act(Math.max(0,Math.min(3,Math.floor((e.clientX-r.left)/r.width*4))))});
+      // the tap area is just a glowing edge in the difficulty colour
+      g.save();g.shadowColor=colour;g.shadowBlur=30;g.fillStyle=colour;g.fillRect(0,line-2,W,4);g.fillRect(0,line-2,W,4);g.restore();
+      for(let i=0;i<4;i++){if(flash[i]>.05){g.fillStyle=`hsla(${mood[1][0]},100%,65%,${flash[i]*.45})`;g.fillRect(i*w,line-30,w,60)}flash[i]*=.85}
+      g.textAlign="center";g.textBaseline="middle";g.font="bold 44px serif";
+      notesAt.forEach((b,i)=>{const y=line-(b-t)*D.speed;if(!done[i]&&y>-30&&y<H+30){g.fillStyle=`hsl(${hues[0]+lane[i]*30} 100% 70%)`;g.fillText(i%3?"♪":"♫",lane[i]*w+w/2,y)}});
+      g.textBaseline="alphabetic";g.fillStyle="#fff";g.textAlign="left";g.font="14px sans-serif";g.fillText(hits+" hit, combo "+combo,12,30);
+      g.fillStyle="#fff3";g.fillRect(12,44,110,8);g.fillStyle=health>35?"#5dff9b":"#ff4d5e";g.fillRect(12,44,110*health/100,8);badge()};
+    const hurt=n=>{health=Math.max(0,health-n);combo=0};
+    reset=()=>{state="ready";cp=0;done={};hits=0;combo=0;misses=0;health=100;saved={done:{},hits:0};draw(0);say("Tap to start",parts(tracks[id].name)[1])};
+    retry=()=>{state="ready";done={...saved.done};notesAt.forEach((b,i)=>{if(b<cp+1.2)done[i]=1});hits=saved.hits;combo=0;health=100;draw(cp);say("Tap to carry on","Back at your checkpoint")};
+    act=l=>{if(state=="over")return reset();if(state=="wait")return retry();if(state=="ready")return begin(cp);if(state!="run"||l<0)return;const t=ac.currentTime-t0;flash[l]=1;
+      const i=notesAt.findIndex((b,i)=>!done[i]&&lane[i]==l&&Math.abs(b-t)<D.window);if(i<0)return hurt(D.miss/3);done[i]=1;hits++;combo++;health=Math.min(100,health+3);if(!train)max("combo",combo)};
+    frame=t=>{notesAt.forEach((b,i)=>{if(!done[i]&&t-b>D.window){done[i]=1;misses++;hurt(D.miss)}});
+      const now_=Math.floor(t/step)*step;if(train&&now_>cp){cp=now_;saved={done:{...done},hits}}
+      draw(t);if(health<=0)record(false,"Failed at "+Math.floor(t/len*100)+"%");else if(t>=len)record(true,"You won with "+pct_()+"%")};
+    c.addEventListener("pointerdown",e=>{e.preventDefault();if(paused)return;ac.resume();const r=c.getBoundingClientRect();act(Math.max(0,Math.min(3,Math.floor((e.clientX-r.left)/r.width*4))))});
   }
   reset();
 }
@@ -1903,5 +1958,32 @@ const l=el("label",{className:"opt"},$("v-snd").parentElement),box=el("input",{t
 box.onchange=()=>{S.amb=box.checked;saveS();if(!box.checked)stop(.3)};
 nav.addEventListener("click",()=>box.checked=on());
 })();
+</script>
+<style>
+html body main button:not(.t,.i,.round,.gamecard,.card,#hub button){min-height:44px;border-radius:12px;font-weight:600}
+html body main .row{display:flex;flex-wrap:wrap;gap:8px}html body main .row>button{flex:1 1 130px}
+html body main select,html body main input.field{min-height:44px;border-radius:12px;box-sizing:border-box;max-width:100%}
+html body main .row>select{flex:1;min-width:0}
+html body nav{border-radius:24px;padding:4px}
+html body nav button{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px;padding-inline:0;font-size:10px;font-weight:600;border-radius:18px;white-space:nowrap}
+nav button svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+html body #hub{background:#1c1c1eee;border-radius:14px;overflow:hidden}
+html body #hub button{position:relative;margin:0;border:0;border-radius:0;background:none;color:#fff;padding:12px 36px 12px 16px;min-height:60px;box-shadow:none}
+html body #hub button+button{border-top:1px solid #ffffff22}#hub b,#hub small{display:block}
+#hub button::after{content:"›";position:absolute;right:16px;top:50%;transform:translateY(-50%);font-size:24px;opacity:.5}
+html body #v-games .modes{flex-wrap:nowrap;gap:2px;padding:3px;border-radius:12px;background:#7676803d}
+html body #v-games .modes button{flex:1 1 0;min-width:0;min-height:40px;border:0;border-radius:9px;background:none;padding:4px 2px;font-size:11px;line-height:1.15;box-shadow:none}
+html body #v-games .modes button[aria-pressed="true"]:not([style*="background: hsl"]){background:#fff;color:#000}
+#v-games label.opt{display:flex;gap:10px;align-items:center}#v-games label.opt input{flex:none;width:22px;height:22px}
+#game>button{min-height:44px;border-radius:99px}
+#v-games .gamecard i{top:50%;right:16px;transform:translateY(-50%);font-size:56px;line-height:1}#v-games .gamecard b,#v-games .gamecard small{margin-right:84px}
+html body #v-set label:has(input[type=range]){display:flex;flex-wrap:wrap;gap:4px 10px;justify-content:space-between;align-items:center}
+html body #v-set label input[type=range]{flex:1 1 140px;min-width:0;max-width:100%}
+#v-goals>summary{white-space:normal;line-height:1.35}
+html body #v-stats details{max-width:100%}
+</style>
+<script>
+(()=>{const icons={Home:'<path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/>',Library:'<path d="M9 18V5l11-2v13M9 18a3 3 0 1 1-3-3 3 3 0 0 1 3 3zm11-2a3 3 0 1 1-3-3 3 3 0 0 1 3 3z"/>',Stats:'<path d="M5 20v-8M12 20V4M19 20v-12"/>',Games:'<path d="M7 7h10a5 5 0 0 1 4 9c-2 2-4-1-5-2H8c-1 1-3 4-5 2a5 5 0 0 1 4-9zM8 9v4M6 11h4M16 11h.01"/>',Friends:'<path d="M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M16 4a4 4 0 0 1 0 7M18 15a6 6 0 0 1 4 6"/>',Settings:'<path d="M4 7h10M18 7h2M4 17h2M10 17h10M16 4v6M8 14v6"/>'};
+document.querySelectorAll("nav button").forEach(b=>{const p=icons[b.textContent];if(p)b.insertAdjacentHTML("afterbegin",'<svg viewBox="0 0 24 24" aria-hidden="true">'+p+'</svg>')})})();
 </script>
 </body></html>
