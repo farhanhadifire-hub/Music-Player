@@ -140,7 +140,7 @@ let db,tracks={},S={lists:{"My songs":[]},cur:"My songs",eq:[0,0,0,0,0],vol:.8},
 const parts=n=>{n=n.replace(/^\d{1,2}(\s*[-.]\s+|\s+-\s*)/,"");const i=n.indexOf(" - ");return i<0?["Unknown artist",n]:[n.slice(0,i),n.slice(i+3)]};
 const req=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
 const store=(n,m)=>db.transaction(n,m).objectStore(n);
-async function save(n,v,k){if(!db)return;try{await req(store(n,"readwrite").put(v,k))}catch(e){$("msg").textContent="Couldn't save. Storage may be full."}}
+async function save(n,v,k){if(!db)return true;try{await new Promise((ok,no)=>{const tx=db.transaction(n,"readwrite");tx.objectStore(n).put(v,k);tx.oncomplete=ok;tx.onerror=tx.onabort=()=>no(tx.error||new Error("Save failed"))});return true}catch(e){$("msg").textContent="Couldn't save. Storage may be full.";return false}}
 const saveS=()=>save("state",S,"s");
 
 async function init(){
@@ -149,8 +149,12 @@ async function init(){
     o.onupgradeneeded=()=>{o.result.createObjectStore("tracks",{keyPath:"id"});o.result.createObjectStore("state")};
     db=await req(o);
     (await req(store("tracks").getAll())).forEach(t=>tracks[t.id]=t);
-    S=await req(store("state").get("s"))||S;
-    for(const n in S.lists)S.lists[n]=S.lists[n].filter(id=>tracks[id]);
+    const saved=await req(store("state").get("s"));
+    if(saved&&typeof saved==="object"&&saved.lists&&typeof saved.lists==="object"&&!Array.isArray(saved.lists))S={...S,...saved};
+    if(!S.lists||typeof S.lists!=="object"||Array.isArray(S.lists))S.lists={"My songs":[]};
+    for(const n of Object.keys(S.lists)){if(!Array.isArray(S.lists[n]))delete S.lists[n];else S.lists[n]=S.lists[n].filter(id=>tracks[id])}
+    if(!Object.keys(S.lists).length)S.lists={"My songs":[]};
+    if(!Object.hasOwn(S.lists,S.cur))S.cur=Object.keys(S.lists)[0];
   }catch(e){$("msg").textContent="This browser can't save songs, so they'll clear when you close it."}
   audio.volume=$("vol").value=S.vol;
   Object.keys(presets).concat("Custom").forEach(p=>$("preset").add(new Option(p)));
@@ -267,15 +271,16 @@ if("mediaSession"in navigator){for(const n of["play","pause"])audio.addEventList
 if("mediaSession"in navigator){navigator.mediaSession.setActionHandler("play",()=>{setupAudio();audio.play()});navigator.mediaSession.setActionHandler("pause",()=>audio.pause());navigator.mediaSession.setActionHandler("nexttrack",()=>step(1));navigator.mediaSession.setActionHandler("previoustrack",()=>step(-1))}
 $("preset").onchange=e=>{if(presets[e.target.value]){S.eq=[...presets[e.target.value]];applyEq();saveS()}};
 $("files").onchange=async e=>{
-  const all=[...e.target.files],lrc=all.filter(f=>/\.lrc$/i.test(f.name));
+  await appReady;
+  const all=[...e.target.files],lrc=all.filter(f=>/\.lrc$/i.test(f.name));let failed=0;
   for(const f of all.filter(f=>!lrc.includes(f))){
     const id=Date.now()+"-"+Math.random().toString(36).slice(2),t={id,name:f.name.replace(/\.[^.]+$/,""),file:f};
-    tracks[id]=t;S.lists[S.cur].push(id);await save("tracks",t);
+    if(await save("tracks",t)){tracks[id]=t;S.lists[S.cur].push(id)}else failed++;
   }
   for(const f of lrc){const n=f.name.replace(/\.[^.]+$/,""),m=Object.values(tracks).filter(t=>t.name==n);
     for(const t of m){t.lyrics=await f.text();await save("tracks",t)}
     if(!m.length)$("msg").textContent="No song matches "+f.name+". Give both the same name."}
-  e.target.value="";saveS();render();showLyrics();
+  e.target.value="";await saveS();render();showLyrics();if(failed)$("msg").textContent=failed+" song(s) couldn't be saved. Check available storage.";
 };
 $("list").onchange=e=>{S.cur=e.target.value;saveS();render()};
 let renaming=false;
@@ -349,7 +354,7 @@ addEventListener("touchend",e=>up(e.changedTouches[0].clientX,e.changedTouches[0
 addEventListener("mousedown",e=>down(e.clientX,e.clientY,e.target));
 addEventListener("mouseup",e=>up(e.clientX,e.clientY));
 showLyrics();
-init();
+const appReady=init();
 </script>
 <script>
 (()=>{
@@ -1127,14 +1132,28 @@ const file=el("input",{type:"file",hidden:true},box);
 inB.onclick=()=>file.click();
 file.onchange=async()=>{const f=file.files[0];file.value="";if(!f||!db)return;
   try{
-    if(await f.slice(0,4).text()!="CWB1")throw 0;
-    const len=new Uint32Array(await f.slice(4,8).arrayBuffer())[0],data=JSON.parse(await f.slice(8,8+len).text());
-    let at=8+len;const list=data.tracks.map(({size,type,...t})=>({...t,file:f.slice(at,at+=size,type)}));
-    if(at!=f.size||!data.active.lists)throw 0;
-    if(!confirm("Replace the accounts here with the ones in this backup?"))return;
+    if(f.size<8||await f.slice(0,4).text()!="CWB1")throw 0;
+    const len=new DataView(await f.slice(4,8).arrayBuffer()).getUint32(0,true);
+    if(!len||len>f.size-8)throw 0;
+    const data=JSON.parse(await f.slice(8,8+len).text());
+    if(!data||!data.active||!data.active.lists||typeof data.active.lists!=="object"||typeof data.active.cur!=="string"||!Object.hasOwn(data.active.lists,data.active.cur)||!Array.isArray(data.tracks)||!data.others||typeof data.others!=="object"||Array.isArray(data.others))throw 0;
+    let at=8+len;const ids=new Set(),list=data.tracks.map(({size,type,...t})=>{
+      if(!t||typeof t.id!="string"||!t.id||ids.has(t.id)||!Number.isSafeInteger(size)||size<0||at+size>f.size||typeof t.name!="string")throw 0;
+      ids.add(t.id);const blob=f.slice(at,at+size,type||"application/octet-stream");at+=size;return {...t,file:blob};
+    });
+    if(at!==f.size)throw 0;
+    for(const playlists of [data.active,...Object.values(data.others)]){
+      if(!playlists||!playlists.lists||typeof playlists.lists!=="object"||Array.isArray(playlists.lists)||typeof playlists.cur!=="string"||!Object.hasOwn(playlists.lists,playlists.cur))throw 0;
+      for(const ids of Object.values(playlists.lists))if(!Array.isArray(ids)||ids.some(id=>!list.some(t=>t.id===id)))throw 0;
+    }
+    if(!confirm("Replace the accounts and songs here with the ones in this backup?"))return;
     msg.textContent="Restoring…";
-    for(const t of list)await req(store("tracks","readwrite").put(t));
-    change(data.active,data.others||{});
+    await new Promise((ok,no)=>{
+      const tx=db.transaction(["tracks","state"],"readwrite"),ts=tx.objectStore("tracks"),ss=tx.objectStore("state");
+      ts.clear();for(const t of list)ts.put(t);ss.put(data.active,"s");ss.put(data.others,"accounts");
+      tx.oncomplete=ok;tx.onerror=tx.onabort=()=>no(tx.error||new Error("Restore transaction failed"));
+    });
+    location.reload();
   }catch(e){msg.textContent="Couldn't restore. Check it's a complete Chromewave backup and there's free space."}};
 
 const wait=setInterval(async()=>{if(!$("themes").querySelector("button"))return;clearInterval(wait);
@@ -2166,12 +2185,18 @@ audio.addEventListener("playing",async()=>{const me=now;if(me==id||!tracks[me])r
     const d=buf.getChannelData(0),n=buf.sampleRate/20|0,out=[];
     for(let i=0;i<d.length;i+=n){let a=0,low=0,b=0;const e=Math.min(i+n,d.length);for(let j=i;j<e;j++){low+=.06*(d[j]-low);a+=d[j]*d[j];b+=low*low}out.push([Math.sqrt(a/(e-i)),Math.sqrt(b/(e-i))])}
     env=out}catch(e){}});
-const tick=t=>{requestAnimationFrame(tick);if(t-prev<33||audio.paused||document.hidden||window.gaming)return;prev=t;
+let tickId=0,running=false;
+const stop=()=>{running=false;if(tickId)cancelAnimationFrame(tickId);tickId=0};
+const tick=t=>{if(!running||audio.paused||document.hidden){stop();return}if(t-prev>=33&&!window.gaming){prev=t;
   const [v,b]=env[audio.currentTime*20|0]||[0,0],bass=Math.min(1,b*3);
   for(let i=0;i<w.length;i++)w[i]=v*(i%2?1:-1)*(.6+.8*((i*37)%11)/11);
   if(bass>.5&&t-last>400){last=t;flash=1;hue=45+(hue+67)%270}flash*=.85;
-  window.FX={w,bass,flash,hue}};
-requestAnimationFrame(tick)})();
+  window.FX={w,bass,flash,hue}}
+  tickId=requestAnimationFrame(tick)};
+const start=()=>{if(running||audio.paused||document.hidden)return;running=true;tickId=requestAnimationFrame(tick)};
+audio.addEventListener("playing",start);audio.addEventListener("pause",stop);audio.addEventListener("ended",stop);audio.addEventListener("error",stop);
+document.addEventListener("visibilitychange",()=>document.hidden?stop():start());
+start()})();
 </script>
 <style>
 /* top headings look like the rest of the text: no dark gradient fill */
@@ -2339,17 +2364,31 @@ const say=m=>{$("toast").textContent=m;$("toast").style.opacity=1;clearTimeout(s
 const title=t=>parts(t.name)[1].toLowerCase().replace(/\(\d+\)|\bcopy\b|[\[(](official|lyrics?|audio|video|hq|hd)[^\])]*[\])]/g,"").replace(/[^\p{L}\p{N}]/gu,"");
 const same=async(a,b)=>{const n=1<<20;for(let i=0;i<a.size;i+=n){const [x,y]=await Promise.all([a,b].map(f=>f.slice(i,i+n).arrayBuffer()));const u=new Uint8Array(x),v=new Uint8Array(y);if(u.some((q,k)=>q!=v[k]))return false}return true};
 // song length from the file header only
-const length=t=>new Promise(ok=>{const a=new Audio(),u=URL.createObjectURL(t.file),done=v=>{a.removeAttribute("src");URL.revokeObjectURL(u);ok(v)};
-  a.preload="metadata";a.onloadedmetadata=()=>done(a.duration);a.onerror=()=>done(0);setTimeout(()=>done(0),4000);a.src=u});
+const length=t=>new Promise(ok=>{const a=new Audio(),u=URL.createObjectURL(t.file);let timer,finished=false;
+  const done=v=>{if(finished)return;finished=true;clearTimeout(timer);a.onloadedmetadata=a.onerror=null;a.removeAttribute("src");URL.revokeObjectURL(u);ok(v)};
+  a.preload="metadata";a.onloadedmetadata=()=>done(a.duration);a.onerror=()=>done(0);timer=setTimeout(()=>done(0),4000);a.src=u});
 const artist=t=>{const a=parts(t.name)[0].toLowerCase().trim();return a=="unknown artist"?"":a};
 async function find(note){
   const ids=Object.keys(tracks),root={},cache={},top=i=>root[i]==i?i:root[i]=top(root[i]),join=(a,b)=>root[top(b)]=top(a);
   ids.forEach(i=>root[i]=i);
-  for(let i=0;i<ids.length;i++){note("Checking "+(i+1)+" of "+ids.length+"…");const a=tracks[ids[i]];
-    for(let j=i+1;j<ids.length;j++){const b=tracks[ids[j]];if(top(ids[i])==top(ids[j]))continue;
-      if(a.file.size==b.file.size&&await same(a.file,b.file)){join(ids[i],ids[j]);continue}
-      if(title(a)&&title(a)==title(b)&&(!artist(a)||!artist(b)||artist(a)==artist(b))){for(const k of [ids[i],ids[j]])if(!(k in cache))cache[k]=await length(tracks[k]);
-        if(cache[ids[i]]&&Math.abs(cache[ids[i]]-cache[ids[j]])<1)join(ids[i],ids[j])}}}
+  // Compare file bytes only within equal-size groups, rather than testing every song pair.
+  const sizes=new Map();for(const id of ids){const size=tracks[id].file.size;if(!sizes.has(size))sizes.set(size,[]);sizes.get(size).push(id)}
+  let checked=0;for(const group of sizes.values())if(group.length>1){
+    for(let i=0;i<group.length;i++)for(let j=i+1;j<group.length;j++){
+      if(top(group[i])==top(group[j]))continue;
+      if(await same(tracks[group[i]].file,tracks[group[j]].file))join(group[i],group[j]);
+    }
+  }
+  // Metadata-based matching is limited to songs with the same normalized title.
+  const titles=new Map();for(const id of ids){const t=tracks[id],key=title(t);if(key){if(!titles.has(key))titles.set(key,[]);titles.get(key).push(id)}}
+  for(const group of titles.values())if(group.length>1){
+    note("Checking matching titles: "+(++checked)+" of "+titles.size+"…");
+    for(let i=0;i<group.length;i++)for(let j=i+1;j<group.length;j++){
+      const a=tracks[group[i]],b=tracks[group[j]];if(top(group[i])==top(group[j])||artist(a)&&artist(b)&&artist(a)!=artist(b))continue;
+      for(const id of [group[i],group[j]])if(!(id in cache))cache[id]=await length(tracks[id]);
+      if(cache[group[i]]&&Math.abs(cache[group[i]]-cache[group[j]])<1)join(group[i],group[j]);
+    }
+  }
   const g={};ids.forEach(i=>(g[top(i)]=g[top(i)]||[]).push(i));
   // the copy to keep: favourite first, then one with a picture, then most played, then best quality
   const score=i=>[+!!(S.fav||{})[i],+!!tracks[i].art,(S.plays||{})[i]||0,+(parts(tracks[i].name)[0]!="Unknown artist"),tracks[i].file.size];
@@ -2399,6 +2438,7 @@ const refresh=async()=>{await saveS();render();$("v-library").querySelector("#pl
 // ---- folders
 const folder=el("input",{type:"file",multiple:true,hidden:true},document.body);folder.webkitdirectory=true;
 folder.onchange=async()=>{
+  await appReady;
   const files=[...folder.files].filter(f=>/\.(mp3|m4a|aac|wav|flac|ogg|opus)$/i.test(f.name)&&!f.name.startsWith("."));folder.value="";
   if(!files.length)return say("No music found in that folder");
   const known={};for(const t of Object.values(tracks))known[t.name+"|"+t.file.size]=t.id;
@@ -2406,7 +2446,7 @@ folder.onchange=async()=>{
   for(const f of files){say("Importing "+(++done)+" of "+files.length+"…");
     const name=f.name.replace(/\.[^.]+$/,""),k=name+"|"+f.size;let id=known[k];
     // a song already in the app is reused, not stored twice
-    if(!id){id=Date.now()+"-"+Math.random().toString(36).slice(2);const t={id,name,file:f};tracks[id]=t;known[k]=id;await save("tracks",t)}
+    if(!id){id=Date.now()+"-"+Math.random().toString(36).slice(2);const t={id,name,file:f};if(await save("tracks",t)){tracks[id]=t;known[k]=id}else{continue}}
     const dir=listName((f.webkitRelativePath||"").split("/")[0]||"Imported folder");(groups[dir]=groups[dir]||[]).push({id,path:f.webkitRelativePath||f.name})}
   for(const [n,g] of Object.entries(groups))addTo(n,g.sort((a,b)=>a.path.localeCompare(b.path,undefined,{numeric:true})).map(x=>x.id));
   await refresh();say("Made playlist: "+Object.keys(groups).join(", "))};

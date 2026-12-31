@@ -9,7 +9,7 @@ self.addEventListener("fetch",e=>{
   e.respondWith((async()=>{
     const cache=await caches.open(CACHE),saved=await cache.match(key);
     // newest version when online; the saved copy if offline or the network is very slow
-    const net=fetch(e.request,{cache:"no-cache"}).then(r=>{if(r.ok)cache.put(key,r.clone());return r});
+    const net=fetch(e.request,{cache:"no-cache"}).then(async r=>{if(r.ok)try{await cache.put(key,r.clone())}catch(_){}return r});
     if(!saved)return net;
     e.waitUntil(net.catch(()=>{}));
     return Promise.race([net.then(r=>r.ok?r:saved),new Promise(ok=>setTimeout(()=>ok(saved),4000))]).catch(()=>saved);
