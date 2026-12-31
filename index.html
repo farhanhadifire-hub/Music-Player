@@ -941,6 +941,7 @@ function paint(){
   if(!view){
     el("h2",{textContent:"Playlists"},head);
     const plus=el("button",{className:"round",textContent:"+",onclick:()=>editor()},head);plus.setAttribute("aria-label","New playlist");
+    window.importRow?.(page);
     const ul=el("ul",{},page);
     if(!mine().length)el("li",{textContent:"Select + to create your first playlist."},ul);
     mine().forEach(n=>{const li=el("li",{},ul),b=el("button",{className:"plain"},li);
@@ -1490,6 +1491,7 @@ html body nav button{padding-inline:8px}
 let SYNC_URL="https://chromewave-b0456-default-rtdb.firebaseio.com";
 // ---- PATCH NOTES: add each new update to the TOP of this list ----
 const PATCHES=[
+["v1.18",{"New":["Import a folder of music as a playlist with the same name","Import a Spotify song list and match it to your songs","The app opens without internet after one online visit"]}],
 ["v1.17",{"Fixes":["Live backdrops react to music on iPhone","Calm mode can be switched off with one tap"]}],
 ["v1.16",{"Fixes":["Less lag and memory use","Tiny disc fixed","Sort box no longer overlaps when making a playlist"]}],
 ["v1.15",{"New":["Find duplicates: spots repeated songs and deletes the extra copies","Sort songs while making a playlist"],"Changed":["New now playing screen","Only the player is centred","Matching text sizes across the app"]}],
@@ -2326,6 +2328,81 @@ const b=el("button",{textContent:"Find duplicates",onclick:()=>run(false)});
 $("v-home").querySelector("ul").previousElementSibling.append(b);
 // check again after new songs are added
 const add=$("files").onchange;$("files").onchange=async e=>{await add(e);await run(true)};
+})();
+</script>
+<script>
+// import a folder as a playlist, import a Spotify song list, and open offline
+(()=>{
+const el=(tag,props,parent)=>{const e=Object.assign(document.createElement(tag),props);parent&&parent.append(e);return e};
+if("serviceWorker"in navigator&&location.protocol!="file:")navigator.serviceWorker.register("sw.js").catch(()=>{});
+const say=m=>{$("toast").textContent=m;$("toast").style.opacity=1;clearTimeout(say.t);say.t=setTimeout(()=>$("toast").style.opacity=0,2600)};
+const sheet=title=>{$("sheet")?.remove();const s=el("div",{id:"sheet"},document.body),box=el("div",{},s);
+  s.onclick=e=>{if(e.target==s)s.remove()};["touchstart","touchend","mousedown","mouseup","pointerdown"].forEach(n=>s.addEventListener(n,e=>e.stopPropagation()));
+  el("b",{textContent:title},box);return box};
+const close=()=>$("sheet")?.remove();
+const listName=n=>{n=String(n).trim().slice(0,40)||"Imported playlist";return["My songs","__proto__","Top 25","Recently played","Random mix"].includes(n)?n+" (imported)":n};
+const addTo=(n,ids)=>{S.lists[n]=[...new Set([...(Object.hasOwn(S.lists,n)?S.lists[n]:[]),...ids])]};
+const refresh=async()=>{await saveS();render();$("v-library").querySelector("#pl")&&document.querySelectorAll("nav button")[1].click()};
+
+// ---- folders
+const folder=el("input",{type:"file",multiple:true,hidden:true},document.body);folder.webkitdirectory=true;
+folder.onchange=async()=>{
+  const files=[...folder.files].filter(f=>/\.(mp3|m4a|aac|wav|flac|ogg|opus)$/i.test(f.name)&&!f.name.startsWith("."));folder.value="";
+  if(!files.length)return say("No music found in that folder");
+  const known={};for(const t of Object.values(tracks))known[t.name+"|"+t.file.size]=t.id;
+  const groups={};let done=0;
+  for(const f of files){say("Importing "+(++done)+" of "+files.length+"…");
+    const name=f.name.replace(/\.[^.]+$/,""),k=name+"|"+f.size;let id=known[k];
+    // a song already in the app is reused, not stored twice
+    if(!id){id=Date.now()+"-"+Math.random().toString(36).slice(2);const t={id,name,file:f};tracks[id]=t;known[k]=id;await save("tracks",t)}
+    const dir=listName((f.webkitRelativePath||"").split("/")[0]||"Imported folder");(groups[dir]=groups[dir]||[]).push({id,path:f.webkitRelativePath||f.name})}
+  for(const [n,g] of Object.entries(groups))addTo(n,g.sort((a,b)=>a.path.localeCompare(b.path,undefined,{numeric:true})).map(x=>x.id));
+  await refresh();say("Made playlist: "+Object.keys(groups).join(", "))};
+
+// ---- Spotify song lists
+function csv(text){const rows=[];let row=[],cell="",q=false;
+  for(let i=0;i<text.length;i++){const c=text[i];
+    if(q){if(c=='"'){if(text[i+1]=='"'){cell+='"';i++}else q=false}else cell+=c}
+    else if(c=='"')q=true;else if(c==","){row.push(cell);cell=""}else if(c=="\n"){row.push(cell);rows.push(row);row=[];cell=""}else if(c!="\r")cell+=c}
+  if(cell||row.length){row.push(cell);rows.push(row)}return rows}
+function songsFrom(text){
+  const rows=csv(text.replace(/^\uFEFF/,"")),head=(rows[0]||[]).map(h=>h.trim().toLowerCase()),t=head.indexOf("track name"),a=head.findIndex(h=>h.startsWith("artist name"));
+  if(t>=0)return rows.slice(1).filter(r=>r[t]).map(r=>({title:r[t],artists:(r[a]||"").split(/[;,]/).map(x=>x.trim()).filter(Boolean)}));
+  return text.split(/\r?\n/).map(l=>l.trim()).filter(l=>l&&!/^https?:|^spotify:/i.test(l)).map(l=>{const i=l.indexOf(" - ");return i<0?{title:l,artists:[]}:{title:l.slice(i+3),artists:[l.slice(0,i)]}})}
+const plain=x=>x.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().replace(/[\[(][^\])]*[\])]/g,"").replace(/\s-\s.*(remaster|version|edit|mix\b).*$/,"").replace(/\b(feat|ft)\b\.?.*$/,"").replace(/&/g,"and").replace(/[^\p{L}\p{N}]/gu,"");
+function match(song){
+  const want=plain(song.title),who=song.artists.map(plain).filter(Boolean);let best=null,top=0;
+  if(!want)return null;
+  for(const t of Object.values(tracks)){
+    const bits=t.name.replace(/_/g," ").replace(/^\d{1,3}(\s*[-.]\s+|\.\s*|\s+)(?=\D)/,"").split(/\s+[-–—]\s+/).map(plain).filter(Boolean),i=bits.indexOf(want);
+    if(i<0)continue;const others=bits.filter((_,k)=>k!=i);
+    const score=others.some(o=>who.some(w=>o.includes(w)))?3:!others.length?2:!who.length?1:0;
+    if(score>top){top=score;best=t.id}}
+  return best}
+async function importList(name,text){
+  const songs=songsFrom(text);if(!songs.length)return say("No song names found in that");
+  const found=[],missing=[];for(const x of songs){const id=match(x);id?found.push(id):missing.push((x.artists[0]?x.artists[0]+" - ":"")+x.title)}
+  const n=listName(name);addTo(n,found);await refresh();
+  const box=sheet("Imported "+n);el("p",{textContent:found.length+" of "+songs.length+" songs are on this phone and in the playlist."},box);
+  if(missing.length){el("p",{textContent:"Missing "+missing.length+". Add these files, then import the list again:"},box);
+    const u=el("div",{className:"picks"},box);missing.forEach(m=>el("p",{textContent:m},u));
+    el("button",{textContent:"Copy missing list",onclick:async()=>{try{await navigator.clipboard.writeText(missing.join("\n"));say("Copied")}catch(e){say("Couldn't copy")}}},box)}
+  el("button",{textContent:"Done",className:"main",onclick:close},box)}
+const file=el("input",{type:"file",accept:".csv,.txt,text/csv,text/plain",hidden:true},document.body);
+file.onchange=async()=>{const f=file.files[0];file.value="";if(f)importList(f.name.replace(/\.[^.]+$/,"").replace(/_/g," "),await f.text())};
+function spotify(){
+  const box=sheet("Import from Spotify");
+  el("p",{textContent:"Save your playlist as a CSV at exportify.app, then choose that file. This copies the song list only, not the music."},box);
+  el("a",{href:"https://exportify.app",target:"_blank",rel:"noopener",textContent:"Open exportify.app"},box).style.color="var(--accent)";
+  el("button",{textContent:"Choose CSV file",className:"main",onclick:()=>file.click()},box);
+  el("p",{textContent:"Or type or paste one song per line, as Artist - Title:"},box);
+  const name=el("input",{placeholder:"Playlist name",maxLength:40},box),text=el("textarea",{placeholder:"Artist - Title"},box);
+  name.setAttribute("aria-label","Playlist name");text.setAttribute("aria-label","Song list");
+  el("button",{textContent:"Import pasted list",onclick:()=>importList(name.value,text.value)},box);
+  el("button",{textContent:"Cancel",onclick:close},box)}
+window.importRow=page=>{const row=el("div",{className:"row"},page);
+  el("button",{textContent:"Import folder",onclick:()=>folder.click()},row);
+  el("button",{textContent:"Import from Spotify",onclick:spotify},row)};
 })();
 </script>
 </body></html>
