@@ -996,20 +996,7 @@ const more=document.createElement("details");more.id="more";more.innerHTML='<sum
 const lights=[...document.querySelectorAll("#full button")].find(b=>b.textContent.startsWith("Lights")).parentElement;
 more.append($("sleep"),lights,$("vol").parentElement.previousElementSibling);$("vol").parentElement.after(more);
 
-// intro sound: two deep hits and a rising chord
-const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
-const a=new C();let done=false;
-const sound=()=>{if(done||a.state!="running")return;done=true;const t=a.currentTime+.05;
-  const note=(f,at,len,vol,type="sine",to=f)=>{const o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.setValueAtTime(f,t+at);o.frequency.exponentialRampToValueAtTime(to,t+at+len);
-    g.gain.setValueAtTime(.001,t+at);g.gain.exponentialRampToValueAtTime(vol,t+at+.03);g.gain.exponentialRampToValueAtTime(.001,t+at+len);o.connect(g).connect(a.destination);o.start(t+at);o.stop(t+at+len)};
-  setTimeout(()=>a.close(),2600);note(110,0,.35,.7,"sine",55);note(147,.22,1.8,.7,"sine",73);[294,440,587,880].forEach((f,i)=>note(f,.25+i*.07,1.8,.09,"triangle"))};
-a.resume().then(sound);sound();
-// browsers that block sound until a touch: a tap during the intro lets it play
-$("splash").addEventListener("pointerdown",()=>a.resume().then(sound));
-setTimeout(()=>$("splash").remove(),3200);
-const first=e=>{if(done)return off();if(!audio.paused||e.target.closest?.("li .t,#mplay,#play"))return;a.resume().then(()=>{sound();off()})};
-const kinds=["touchend","click","keydown"],off=()=>kinds.forEach(k=>removeEventListener(k,first,true));
-kinds.forEach(k=>addEventListener(k,first,true));
+setTimeout(()=>$("splash")?.remove(),3200);
 })();
 </script>
 <style>
@@ -1499,6 +1486,8 @@ html body nav button{padding-inline:8px}
 let SYNC_URL="https://chromewave-b0456-default-rtdb.firebaseio.com";
 // ---- PATCH NOTES: add each new update to the TOP of this list ----
 const PATCHES=[
+["v1.11",{"Changed":["Boxes are see-through again, like before"],"Removed":["Opening sound effect","Tap to open screen"]}],
+["v1.10",{"New":["A pop-up shows what changed after each update","Friends: profile pictures and an activity feed"],"Better":["Opening sound plays with the loading animation","More solid tabs, song bar and lists so text doesn't overlap"],"Removed":["Shuffle emoji","Volume, level meter and equalizer on iPhone, where they didn't work"]}],
 ["v1.09",{"Music":["iPhone: songs now play directly, to stop them going silent","Songs start straight away with no fade-in"],"Look and speed":["Sharper backdrops and games","Lighter blur and glow effects","Softer grey text instead of black"],"Removed":["DJ deck, Neon Dodge, Bubble Pop and their achievements and banners"]}],
 ["v1.08",{"New":["DJ deck: mix into another song, change speed and fire sound effects","Two arcade games, Neon Dodge and Bubble Pop, with achievements and banners","Sort and shuffle on Home, sorting for achievements"],"Better":["Sparks, combos and trails in Beat Tap and Wave Flight","Easier to read text","Lighter effects for smoother running"],"Fixes":["Music staying muted or stuck after pausing","Next song not starting","No extra bass on Ultra Hard and Chaos"]}],
 ["v1.07",{"Fixes":["Beat Tap start and results text is readable in piano mode","Play next queue no longer gets stuck on a removed song","Easier to read game cards and panels on light themes","Previous version number corrected to v1.05"]}],
@@ -1537,6 +1526,13 @@ const PATCHES=[
 (()=>{
 const el=(tag,props,parent)=>{const e=Object.assign(document.createElement(tag),props);parent&&parent.append(e);return e};
 
+// pop-up once after each update: it appears when the top version in PATCHES changes
+const whatsNew=setInterval(()=>{const intro=$("intro");if($("splash")||(intro&&!intro.hidden&&getComputedStyle(intro).display!="none"))return;clearInterval(whatsNew);
+  const [v,groups]=PATCHES[0];try{if(localStorage.getItem("cw-seen")==v)return}catch(e){}
+  const back=el("div",{id:"news"},document.body),box=el("div",{},back);box.setAttribute("role","dialog");box.setAttribute("aria-label","What's new");
+  el("h2",{textContent:"What's new in "+v},box);
+  for(const g in groups){el("h3",{textContent:g},box);const u=el("ul",{},box);groups[g].forEach(t=>el("li",{textContent:t},u))}
+  el("button",{textContent:"Got it",onclick:()=>{try{localStorage.setItem("cw-seen",v)}catch(e){}back.remove()}},box).focus()},400);
 // patch notes
 const notes=el("details",{id:"v-notes"},$("v-set"));el("summary",{textContent:"Patch notes"},notes);
 PATCHES.forEach(([v,groups],i)=>{const d=el("details",{open:!i},notes);el("summary",{textContent:v},d);
@@ -1555,13 +1551,23 @@ let open=null,note="",accounts={};
 const text=(v,n)=>String(v??"").slice(0,n);
 const card=s=>({id:s.aid,name:(s.acc&&s.acc.name)||"Unnamed",
   lists:Object.entries(s.lists||{}).filter(([n])=>n!="My songs").map(([n,ids])=>[n,ids.filter(i=>tracks[i]).map(i=>tracks[i].name)]),
-  liked:Object.keys(s.fav||{}).filter(i=>s.fav[i]&&tracks[i]).map(i=>tracks[i].name),wk:weekOf(s),wins:s.wins||0,code:s.code});
+  liked:Object.keys(s.fav||{}).filter(i=>s.fav[i]&&tracks[i]).map(i=>tracks[i].name),wk:weekOf(s),wins:s.wins||0,code:s.code,pic:safePic(s.acc&&s.acc.small),act:(s.act||[]).slice(0,10)});
+const safePic=p=>typeof p=="string"&&p.length<60000&&/^data:image\/(jpeg|png);base64,[A-Za-z0-9+\/=]+$/.test(p)?p:"";
+const log=(k,id)=>{if(!tracks[id])return;const n=tracks[id].name;S.act=[{k,n,at:Date.now()},...(S.act||[]).filter(a=>a.k!=k||a.n!=n)].slice(0,10);saveS()};
+let heard="",favs=null,favAcc="";
+audio.addEventListener("playing",()=>{if(heard!=now){heard=now;log("play",now)}});
+setInterval(()=>{const cur=Object.keys(S.fav||{}).filter(i=>S.fav[i]);if(favs&&favAcc==S.aid)cur.filter(i=>!favs.includes(i)).forEach(i=>log("like",i));favs=cur;favAcc=S.aid},2000);
+// a tiny copy of the profile picture, small enough to share
+const shrink=()=>{const a=S.acc;if(!a||!a.pic||a.from==a.pic)return;const img=new Image();img.onload=()=>{const c=el("canvas",{width:96,height:96});c.getContext("2d").drawImage(img,0,0,96,96);a.small=c.toDataURL("image/jpeg",.7);a.from=a.pic;saveS()};img.src=a.pic};
+setInterval(shrink,3000);
+const face=(id,d,name,parent)=>{const e=el("span",{className:"ava",textContent:""},parent),u=accounts[id]?.acc?.pic||d?.pic;if(u)bg(e,u);else e.textContent=(name||"?")[0].toUpperCase();return e};
+const ago=t=>{const m=Math.max(0,(Date.now()-t)/6e4|0);return m<1?"just now":m<60?m+" min ago":m<1440?(m/60|0)+" h ago":(m/1440|0)+" d ago"};
 const pack=o=>{let b="";new TextEncoder().encode(JSON.stringify(o)).forEach(c=>b+=String.fromCharCode(c));return "CWF1."+btoa(b)};
 const unpack=c=>{c=c.replace(/\s/g,"");if(!c.startsWith("CWF1."))throw 0;
   const o=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(c.slice(5)),x=>x.charCodeAt(0))));
   if(!o.id||!Array.isArray(o.lists)||!Array.isArray(o.liked))throw 0;
   const songs=a=>a.slice(0,2000).map(x=>text(x,200));
-  return{id:text(o.id,40),name:text(o.name,20)||"Unnamed",lists:o.lists.slice(0,200).map(([n,s])=>[text(n,40),songs(s)]),liked:songs(o.liked),code:text(o.code,25).replace(/\D/g,""),wins:+o.wins||0,wk:o.wk&&{s:+o.wk.s||0,p:+o.wk.p||0,w:+o.wk.w||0,at:+o.wk.at||0}}};
+  return{pic:safePic(o.pic),act:(Array.isArray(o.act)?o.act:[]).slice(0,10).map(a=>({k:a&&a.k=="like"?"like":"play",n:text(a&&a.n,200),at:+(a&&a.at)||0})),id:text(o.id,40),name:text(o.name,20)||"Unnamed",lists:o.lists.slice(0,200).map(([n,s])=>[text(n,40),songs(s)]),liked:songs(o.liked),code:text(o.code,25).replace(/\D/g,""),wins:+o.wins||0,wk:o.wk&&{s:+o.wk.s||0,p:+o.wk.p||0,w:+o.wk.w||0,at:+o.wk.at||0}}};
 const myId=()=>{if(!S.aid){S.aid=Date.now().toString(36)+Math.random().toString(36).slice(2,6);saveS()}return S.aid};
 const friends=()=>S.friends||(S.friends=[]);
 const myCode=()=>{if(!/^\d{25}$/.test(S.code)){let c="";const r=new Uint8Array(1);while(c.length<25){crypto.getRandomValues(r);if(r[0]<250)c+=r[0]%10}S.code=c;saveS()}return S.code};
@@ -1587,7 +1593,7 @@ async function draw(){
   if(db)accounts=await req(store("state").get("accounts"))||{};
   page.textContent="";const f=friends().find(x=>x.id==open),head=el("div",{className:"head"},page);
   if(f){const d=info(f),back=el("button",{className:"round",textContent:"‹",onclick:()=>{open=null;draw()}},head);back.setAttribute("aria-label","Back to friends");
-    el("h2",{textContent:d?d.name:f.name},head);
+    face(f.id,d,d?d.name:f.name,head);el("h2",{textContent:d?d.name:f.name},head);
     if(!d)el("p",{textContent:"That account was deleted from this device."},page);
     else{el("h3",{textContent:"Liked songs"},page);songList(d.liked,page);
       el("h3",{textContent:"Playlists"},page);if(!d.lists.length)el("p",{textContent:"No playlists yet."},page);
@@ -1597,7 +1603,12 @@ async function draw(){
 
   el("h2",{textContent:"Friends"},head);
   const u=el("ul",{},page);if(!friends().length)el("li",{textContent:"No friends yet. Paste a friend's code below."},u);
-  friends().forEach(x=>{const d=info(x),li=el("li",{},u);el("button",{className:"t",textContent:d?d.name:x.name,onclick:()=>{open=x.id;draw()}},li)});
+  friends().forEach(x=>{const d=info(x),li=el("li",{},u);face(x.id,d,d?d.name:x.name,li);el("button",{className:"t",textContent:d?d.name:x.name,onclick:()=>{open=x.id;draw()}},li)});
+
+  if(friends().length){el("h3",{textContent:"Activity"},page);const feed=el("ul",{},page);
+    const items=friends().flatMap(x=>{const d=info(x);return(d&&d.act||[]).map(a=>({...a,x,d}))}).sort((a,b)=>b.at-a.at).slice(0,20);
+    if(!items.length)el("li",{textContent:"Nothing yet. It fills up as your friends play and like songs."},feed);
+    items.forEach(a=>{const li=el("li",{},feed);face(a.x.id,a.d,a.d.name,li);const t=el("span",{className:"t",textContent:a.d.name+(a.k=="like"?" liked ":" played ")+parts(a.n)[1]},li);el("small",{textContent:ago(a.at)},t)})}
 
   const local=Object.entries(accounts).filter(([id])=>!friends().some(x=>x.id==id));
   if(local.length){el("h3",{textContent:"On this device"},page);const l=el("ul",{},page);
@@ -1975,7 +1986,7 @@ const move=()=>{active=Date.now();if(mode=="idle")stop()};
 ["pointerdown","pointermove","keydown","touchstart","wheel","scroll"].forEach(n=>addEventListener(n,move,{capture:true,passive:true}));
 addEventListener("devicemotion",e=>{const a=e.acceleration;if(a&&Math.hypot(a.x,a.y,a.z)>1.2)move()});
 document.addEventListener("visibilitychange",()=>{if(document.hidden){stop(0);amb.pause()}active=Date.now()});
-setTimeout(()=>{if(intro)begin("intro")},3400);
+const after=setInterval(()=>{if(!$("splash")){clearInterval(after);if(intro)begin("intro")}},300);
 setInterval(()=>{if(!mode&&Date.now()-active>(window.IDLE||60000))begin("idle")},1000);
 const l=el("label",{className:"opt"},$("v-snd").parentElement),box=el("input",{type:"checkbox"},l);el("span",{textContent:"Quiet ambient music"},l);
 box.onchange=()=>{S.amb=box.checked;saveS();if(!box.checked)stop(.3)};
@@ -2058,7 +2069,7 @@ Object.keys(sorts).forEach(n=>sel.add(new Option(n)));
 const redraw=()=>{saveS();render();home.querySelector("input[type=search]")?.dispatchEvent(new Event("input"))};
 const mine=()=>(S.lists["My songs"]||[]).filter(i=>tracks[i]);
 sel.onchange=()=>{const f=sorts[sel.value];if(f){S.lists["My songs"]=mine().sort(f);redraw()}};
-E("button",{textContent:"🔀 Shuffle",onclick:()=>{const a=mine();for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}if(!a.length)return;S.lists["My songs"]=a;redraw();start(a[0],"My songs")}},bar);
+E("button",{textContent:"Shuffle",onclick:()=>{const a=mine();for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}if(!a.length)return;S.lists["My songs"]=a;redraw();start(a[0],"My songs")}},bar);
 home.querySelector("ul").before(bar);
 // achievement sorting
 document.querySelectorAll("#v-ach,#v-goals").forEach(d=>{const s=E("select",{});["Default order","Unlocked first","Locked first","A–Z"].forEach(n=>s.add(new Option(n)));d.querySelector("summary").after(s);let orig;
@@ -2094,4 +2105,17 @@ requestAnimationFrame(tick)})();
 /* top headings look like the rest of the text: no dark gradient fill */
 html body:not([data-light]) :is(main,#full>div) :is(h1,h2){background:none!important;color:#fff!important;-webkit-text-fill-color:#fff;animation:none!important}
 </style>
+<style>
+html body.ios :is(label:has(>#vol),#db,#meter,#eq,#boostrow,.row:has(>#preset),.eqtitle){display:none!important}
+#v-friends li{display:flex;align-items:center;gap:10px}#v-friends li .t{flex:1;min-width:0}#v-friends li .t small{display:block;opacity:.7}
+#v-friends .ava{display:grid;place-items:center;width:40px;height:40px;font-weight:700;color:#000}
+#news{position:fixed;inset:0;z-index:55;display:grid;place-items:center;padding:20px;background:#000a}
+#news>div{width:100%;max-width:360px;max-height:75vh;overflow:auto;padding:20px;border-radius:22px;background:#1c1c26;border:1px solid #fff3;color:#fff}
+#news ul{padding-left:18px;margin:6px 0 14px}#news li{display:list-item;background:none!important;border:0;padding:2px 0;list-style:disc}
+html body #news button{width:100%;padding:12px;border-radius:14px;border:0;background:#fff!important;color:#000!important;font-weight:700}
+</style>
+<script>
+/* iPhone: volume, level meter and equalizer can't work with direct playback, so hide them */
+if(window.IOS){document.body.classList.add("ios");document.querySelectorAll("p").forEach(p=>{if(p.textContent=="Equalizer")p.classList.add("eqtitle")})}
+</script>
 </body></html>
