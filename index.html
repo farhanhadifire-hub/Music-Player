@@ -164,8 +164,10 @@ async function init(){
   applyEq();render();buildThemes();
 }
 function applyEq(){S.eq.forEach((g,i)=>{$("b"+i).value=g;$("b"+i).nextSibling.textContent=g+" dB";if(filters[i])filters[i].gain.value=g})}
+window.IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||navigator.platform=="MacIntel"&&navigator.maxTouchPoints>1;
 function setupAudio(){
   if(navigator.audioSession)navigator.audioSession.type="playback";
+  if(window.IOS)return;
   if(ctx){ctx.resume();return}
   const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
   ctx=new C();ctx.onstatechange=wake;let node=ctx.createMediaElementSource(audio);
@@ -529,12 +531,12 @@ document.querySelector('[data-v=set]').addEventListener("click",()=>c.checked=!S
 #full{background:transparent!important}body.fullopen main,body.fullopen footer{visibility:hidden}
 body[data-matte] :is(button,select,.add,.glass,#name,#new,#ren,#del,#sleep,#back,#fwd){background:#ffffff12;border-color:transparent;box-shadow:none;backdrop-filter:none}
 body[data-matte] .art::after,body[data-matte]::after{display:none}body[data-matte] :is(#cover,#bigart){-webkit-box-reflect:unset}
-body[data-light]{color:#16181d}body[data-light] #laser{mix-blend-mode:normal}
+body[data-light]{color:#4b515d}body[data-light] #laser{mix-blend-mode:normal}
 body[data-light] :is(button,select,.add,.glass,#name,#new,#ren,#del,#sleep,#back,#fwd,#q,textarea){background:#ffffffd9!important;color:#16181d!important;border:1px solid #0002;box-shadow:0 2px 8px #0001}
 body[data-light] :is(.i,#open,li .t,nav button){background:none!important;border:0;box-shadow:none}
 body[data-light] :is(.big,[aria-pressed=true]),body[data-light] nav [aria-pressed=true]{background:#16181d!important;color:#fff!important}
-body[data-light] :is(h1,h2){background:none;color:#16181d}body[data-light] small{color:#555b66}body[data-light] li{border-color:#0001}
-body[data-light] li.on .t{color:#16181d!important;text-shadow:none}body[data-light] li.on .t::before{filter:invert(1)}
+body[data-light] :is(h1,h2){background:none;color:#4b515d;animation:none!important}body[data-light] small{color:#555b66}body[data-light] li{border-color:#0001}
+body[data-light] li.on .t{color:#4b515d!important;text-shadow:none}body[data-light] li.on .t::before{filter:invert(1)}
 body[data-light].glow :is(#cover,#bigart,.glass,li .art){box-shadow:var(--sx,0) 18px 30px #0003}
 body[data-light] #themes [aria-pressed=true]{color:#fff!important}
 </style>
@@ -551,10 +553,10 @@ const apply=setTheme;
 setTheme=n=>{apply(n);const tag=(themes[S.theme][2]||"");document.body.toggleAttribute("data-light",tag.includes("light"));document.body.toggleAttribute("data-matte",tag.includes("matte"))};
 if($("themes").children.length){$("themes").textContent="";buildThemes()}
 const bg=$("bg"),lz=$("laser"),b=bg.getContext("2d"),l=lz.getContext("2d");
-let W,H;const size=()=>{W=bg.width=lz.width=innerWidth;H=bg.height=lz.height=innerHeight};size();addEventListener("resize",size);
+let W,H;const size=()=>{const k=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;for(const q of[bg,lz]){q.width=W*k;q.height=H*k;q.getContext("2d").setTransform(k,0,0,k,0,0)}};size();addEventListener("resize",size);
 let power=0,lvl=0,low=0,clock=0,prev=0,idle=false;
 const loop=t=>{requestAnimationFrame(loop);
-  const dt=Math.min(50,t-prev);if(window.gaming||window.arcade)return;prev=t;const F=window.FX,on=!audio.paused;
+  const dt=Math.min(50,t-prev);if(window.gaming)return;prev=t;const F=window.FX,on=!audio.paused;
   document.body.classList.toggle("fullopen",!$("full").hidden);
   // about two seconds to power down, one to power up
   power=Math.max(0,Math.min(1,power+(on&&$("fxon").checked?dt/3500:-dt/3500)));
@@ -1060,7 +1062,7 @@ body.lit #mini,body.lit #disc{box-shadow:0 0 calc(8px + var(--lv,0)*45px) hsl(va
 (()=>{
 let lv=0;const b=document.body;
 const parts=["edge","mini","disc","v-home","v-library","v-stats"].map($);
-const tick=()=>{requestAnimationFrame(tick);if(window.gaming||window.arcade)return;
+const tick=()=>{requestAnimationFrame(tick);if(window.gaming)return;
   const F=window.FX,on=!audio.paused&&F&&$("fxon").checked;let v=0;
   if(on){for(const n of F.w)v+=n*n;v=Math.min(1,Math.sqrt(v/F.w.length)*2.5)}
   // eased, so the lights swell and fade without strobing
@@ -1241,7 +1243,7 @@ const size=()=>{W=c.width=Math.ceil(innerWidth/2);H=c.height=Math.ceil(innerHeig
 let loud=0,power=0,prev=0,cut=0,clear=true;
 const col=(h,a,l=60)=>`hsla(${h},100%,${l}%,${Math.min(1,a)})`;
 function draw(t){
-  requestAnimationFrame(draw);if(t-prev<33||window.gaming||window.arcade||document.hidden)return;const dt=Math.min(60,t-prev);prev=t;
+  requestAnimationFrame(draw);if(t-prev<33||window.gaming||document.hidden)return;const dt=Math.min(60,t-prev);prev=t;
   const F=window.FX,on=!audio.paused&&F&&$("fxon").checked,still=document.body.classList.contains("no-motion")||calm.matches;
   let v=0;if(on){for(const n of F.w)v+=n*n;v=Math.min(1,Math.sqrt(v/F.w.length)*2.8)}
   loud+=(v-loud)*(v>loud?.25:on?.08:.02);power=Math.max(0,Math.min(1,power+(on?dt/3500:-dt/3500)));
@@ -1273,7 +1275,7 @@ function burst(k){
   bits=bits.slice(-140);
 }
 function draw(t){
-  requestAnimationFrame(draw);if(t-prev<33||window.gaming||window.arcade||document.hidden)return;const dt=Math.min(.06,(t-prev)/1000);prev=t;
+  requestAnimationFrame(draw);if(t-prev<33||window.gaming||document.hidden)return;const dt=Math.min(.06,(t-prev)/1000);prev=t;
   const F=window.FX,still=document.body.classList.contains("no-motion")||calm.matches;
   const on=!audio.paused&&F&&$("fxon").checked&&!still&&!document.body.classList.contains("no-smoke"),k=(S.lv||{}).smoke??2;
   if(on){let v=0;for(const n of F.w)v+=n*n;v=Math.sqrt(v/F.w.length);
@@ -1371,7 +1373,7 @@ ach.firstChild.addEventListener("click",()=>{achBox.textContent="";const got=bad
 // ---- backdrops
 const c=$("scene"),g=c.getContext("2d"),R=Math.random,TAU=6.283,f=new Uint8Array(1024);
 let W,H,p=[],fx=[],t=0,prev=0,bass=0,avg=0,beat=false,last=0,vol=0,touch=null,shown="";
-const size=()=>{W=c.width=Math.ceil(innerWidth/2);H=c.height=Math.ceil(innerHeight/2);p=[];fx=[];shown=""};size();addEventListener("resize",size);
+const size=()=>{const k=Math.min(devicePixelRatio||1,2);W=Math.ceil(innerWidth/2);H=Math.ceil(innerHeight/2);c.width=W*k;c.height=H*k;c.getContext("2d").setTransform(k,0,0,k,0,0);p=[];fx=[];shown=""};size();addEventListener("resize",size);
 ["pointerdown","pointermove"].forEach(n=>addEventListener(n,e=>{if(n=="pointerdown"||touch){touch={x:e.clientX/2,y:e.clientY/2};if(n=="pointerdown")burst(touch.x,touch.y,200,14)}}));
 ["pointerup","pointercancel"].forEach(n=>addEventListener(n,()=>touch=null));
 const hsl=(h,l=60,a=1)=>`hsla(${h},100%,${l}%,${a})`,band=i=>f[2+i]/255;
@@ -1497,6 +1499,7 @@ html body nav button{padding-inline:8px}
 let SYNC_URL="https://chromewave-b0456-default-rtdb.firebaseio.com";
 // ---- PATCH NOTES: add each new update to the TOP of this list ----
 const PATCHES=[
+["v1.09",{"Music":["iPhone: songs now play directly, to stop them going silent","Songs start straight away with no fade-in"],"Look and speed":["Sharper backdrops and games","Lighter blur and glow effects","Softer grey text instead of black"],"Removed":["DJ deck, Neon Dodge, Bubble Pop and their achievements and banners"]}],
 ["v1.08",{"New":["DJ deck: mix into another song, change speed and fire sound effects","Two arcade games, Neon Dodge and Bubble Pop, with achievements and banners","Sort and shuffle on Home, sorting for achievements"],"Better":["Sparks, combos and trails in Beat Tap and Wave Flight","Easier to read text","Lighter effects for smoother running"],"Fixes":["Music staying muted or stuck after pausing","Next song not starting","No extra bass on Ultra Hard and Chaos"]}],
 ["v1.07",{"Fixes":["Beat Tap start and results text is readable in piano mode","Play next queue no longer gets stuck on a removed song","Easier to read game cards and panels on light themes","Previous version number corrected to v1.05"]}],
 ["v1.06",{"Wave Flight":["Chaos: no more pop-up lasers, and a heavier character that is harder to keep up"],"Beat Tap":["Glowing circles show where to tap","New piano mode with falling tiles"],"Sound and lights":["Music fades in as the intro music fades out","Lights build up and fade away slowly","Changes for smoother background play"],"Fixes":["Stats no longer zooms out","Lists only scroll up and down","Better page animations when going back"]}],
@@ -1829,7 +1832,7 @@ async function play(id,kind){
     if(!e.repeat&&(kind=="tap"?lane>=0:flap)){e.preventDefault();ac.resume();act(lane)}};
   const hide=()=>{if(document.hidden)pause()};
   addEventListener("keydown",keys,true);document.addEventListener("visibilitychange",hide);
-  const W=c.width=Math.min(innerWidth,600),H=c.height=innerHeight;c.style.maxWidth="600px";c.style.margin="auto";
+  const W=Math.min(innerWidth,600),H=innerHeight,K=Math.min(devicePixelRatio||1,2);c.width=W*K;c.height=H*K;g.setTransform(K,0,0,K,0,0);c.style.maxWidth="600px";c.style.margin="auto";
   const say=(a,b="")=>{g.fillStyle="#000c";g.fillRect(12,H*.3-34,W-24,76);g.fillStyle="#fff";g.textBaseline="alphabetic";g.textAlign="center";g.font="bold 22px sans-serif";g.fillText(a,W/2,H*.3);g.font="14px sans-serif";g.fillText(b,W/2,H*.3+28)};
   say("Reading the song…");
   let buf;try{buf=await ac.decodeAudioData(await tracks[id].file.arrayBuffer())}catch(e){g.clearRect(0,0,W,H);return say("This song can't be played here.","Press Exit and pick another.")}
@@ -1961,12 +1964,11 @@ function begin(m){
   clearTimeout(stopping);mode=m;actx.resume();if(url)URL.revokeObjectURL(url);amb.src=url=URL.createObjectURL(tracks[ids[Math.floor(Math.random()*ids.length)]].file);
   amb.play().then(()=>{if(mode)ramp(LOUD,3)}).catch(()=>mode=null);
 }
-function stop(s=3.5){if(!mode)return;mode=null;ramp(0,s);clearTimeout(stopping);stopping=setTimeout(()=>amb.pause(),s*1000+50)}
+function stop(s=3.5){if(!mode)return;mode=null;ramp(0,s);clearTimeout(stopping);stopping=setTimeout(()=>{amb.pause();actx?.suspend()},s*1000+50)}
 window.ambientStop=()=>{intro=false;stop(.3)};
 window.ambientState=()=>mode;
 amb.onended=()=>{const m=mode;mode=null;if(m)begin(m)};
-audio.addEventListener("play",()=>{intro=false;stop();
-  const f=window.fader;if(f&&!document.hidden&&f.context.state=="running"){const t=f.context.currentTime;f.gain.cancelScheduledValues(0);f.gain.setValueAtTime(.001,t);f.gain.linearRampToValueAtTime(S.vol??.8,t+3.5)}});
+audio.addEventListener("play",()=>{intro=false;stop();});
 const chosen=e=>e.target.closest?.("li .t,.card,#pl .plain,#mplay,#play,#start");
 addEventListener("click",e=>{if(chosen(e)){intro=false;stop()}else if(intro&&(!mode||actx?.state!="running"))begin("intro")},true);
 const move=()=>{active=Date.now();if(mode=="idle")stop()};
@@ -2028,17 +2030,17 @@ body,button,input,select,summary,h1,h2,h3{font-family:ui-rounded,-apple-system,B
 main,#full>div,footer{font-weight:600;text-shadow:0 1px 2px #000,0 0 8px #000b}
 body[data-light] :is(main,#full>div,footer){text-shadow:0 0 6px #fff}
 #show,#smoke{opacity:.65}
-html body main :is(h1,h2){filter:drop-shadow(0 1px 1px #000) drop-shadow(0 0 6px #000)}
-body[data-light] main :is(h1,h2){filter:none}
+
+
 body.lit :is(#v-home,#v-library,#v-stats) li{box-shadow:none!important;background:#0007;border-radius:14px}
 body[data-light].lit :is(#v-home,#v-library,#v-stats) li{background:#fffc}
-#djb{position:fixed;right:12px;top:45%;z-index:40;width:48px;height:48px;border-radius:50%;border:2px solid #fff;background:#7c3aed;color:#fff;font-weight:800;box-shadow:0 0 16px #a855f7}
-#dj,#arc{position:fixed;inset:0;z-index:60;background:radial-gradient(#2b1055,#05060a);color:#fff;text-align:center;overflow:auto;padding:calc(14px + env(safe-area-inset-top)) 16px 30px}
-#dj button,#dj select,#arc button{min-height:44px;margin:4px;border-radius:12px;background:#ffffff1f;color:#fff;border:1px solid #fff5;padding:8px 14px}
-#dj i{display:inline-block;width:110px;height:110px;margin:8px;border-radius:50%;background:repeating-radial-gradient(#111 0 4px,#333 5px 6px);border-top:8px solid #f472b6;animation:djs 1.8s linear infinite}
-@keyframes djs{to{rotate:360deg}}
-#arc{padding:0;overflow:hidden}#arc canvas{display:block;width:100%;height:100%;touch-action:none}#arc button{position:absolute;right:8px;top:env(safe-area-inset-top)}
-#banner{border-radius:16px;padding:16px;margin:8px 0;font-weight:800;text-align:center}
+
+
+
+
+
+
+
 </style>
 <script>
 (()=>{
@@ -2064,56 +2066,32 @@ document.querySelectorAll("#v-ach,#v-goals").forEach(d=>{const s=E("select",{});
   d.querySelector("summary").addEventListener("click",()=>{orig=null;s.selectedIndex=0});
   s.onchange=()=>{const box=list(),items=[...box.children].filter(e=>!e.matches("summary,select"));orig=orig||items;const got=e=>+/★|✓|🏆|(?<!not |un)unlocked/i.test(e.textContent);
     const v=s.selectedIndex;box.append(...(v?[...orig].sort((a,b)=>v==1?got(b)-got(a):v==2?got(a)-got(b):a.textContent.replace(/[★☆]/,"").localeCompare(b.textContent.replace(/[★☆]/,""))):orig))}});
-// DJ deck
-const djb=E("button",{id:"djb",textContent:"DJ"},document.body);let B,gB,pick;
-djb.onclick=()=>{if($("dj"))return;setupAudio();const o=E("div",{id:"dj"},document.body);
-  E("button",{textContent:"Close",onclick:()=>{B?.pause();if(window.fader)fader.gain.value=S.vol??.8;o.remove()}},o);E("h2",{textContent:"DJ deck"},o);E("i",{},o);E("i",{},o);
-  E("p",{textContent:"Next track"},o);pick=E("select",{},o);Object.keys(tracks).forEach(i=>pick.add(new Option(name(i,1),i)));
-  const fade=E("p",{},o),mix=E("button",{textContent:"Mix it in (6 seconds)",onclick:()=>{const id=pick.value;if(!id||!window.fader)return;
-    if(!B){B=new Audio();gB=ctx.createGain();ctx.createMediaElementSource(B).connect(gB);gB.connect(ctx.destination)}
-    ctx.resume();B.src=URL.createObjectURL(tracks[id].file);gB.gain.value=0;mix.disabled=true;
-    B.play().then(()=>{const t=ctx.currentTime,v=S.vol??.8;gB.gain.setValueAtTime(0,t);gB.gain.linearRampToValueAtTime(v,t+6);fader.gain.cancelScheduledValues(0);fader.gain.setValueAtTime(v,t);fader.gain.linearRampToValueAtTime(0,t+6);fade.textContent="Mixing…";
-      setTimeout(()=>{const at=B.currentTime;start(id,"My songs");audio.addEventListener("loadedmetadata",()=>{audio.currentTime=at+.2},{once:true});audio.addEventListener("playing",()=>{B.pause();fader.gain.cancelScheduledValues(0);fader.gain.value=v},{once:true});fade.textContent="Mixed";mix.disabled=false},6000)}).catch(()=>mix.disabled=false)}},o);
-  E("p",{textContent:"Speed"},o);const sp=E("input",{type:"range",min:.7,max:1.4,step:.01,value:audio.playbackRate,oninput:()=>audio.playbackRate=+sp.value},o);E("p",{},o);
-  E("button",{textContent:"Play / pause",onclick:toggle},o);
-  for(const [n,a,b,type] of [["Air horn",440,440,"sawtooth"],["Scratch",900,120,"square"],["Drop",300,30,"sine"],["Laser",1800,200,"triangle"]])E("button",{textContent:n,onclick:()=>{const t=ctx.currentTime,x=ctx.createOscillator(),g=ctx.createGain();x.type=type;x.frequency.setValueAtTime(a,t);x.frequency.exponentialRampToValueAtTime(b,t+.6);g.gain.setValueAtTime(.2,t);g.gain.exponentialRampToValueAtTime(.001,t+.7);x.connect(g);g.connect(ctx.destination);x.start(t);x.stop(t+.7)}},o)};
-// arcade games, achievements and banners
-const goals=[["First steps","Score 10 in either game",10,"Sunset","linear-gradient(90deg,#f97316,#db2777)"],["Dodger","Score 50 in Neon Dodge",50,"Neon","linear-gradient(90deg,#06b6d4,#7c3aed)","dodge"],["Popper","Score 50 in Bubble Pop",50,"Candy","linear-gradient(90deg,#ec4899,#8b5cf6)","pop"],["Legend","Score 150 in either game",150,"Gold","linear-gradient(90deg,#a16207,#facc15)"]];
-const best=()=>S.arc||(S.arc={}),top_=g=>g?best()[g]||0:Math.max(best().dodge||0,best().pop||0);
-const ban=E("div",{id:"banner",hidden:true});home.prepend(ban);
-const showBan=()=>{const g=goals.find(g=>g[3]==S.banner&&top_(g[5])>=g[2]);ban.hidden=!g;if(g){ban.style.background=g[4];ban.textContent=g[3]+" banner · "+g[0]}};
-function arcade(kind){const o=E("div",{id:"arc"},document.body),c=E("canvas",{},o),g=c.getContext("2d"),W=c.width=innerWidth,H=c.height=innerHeight;window.arcade=true;
-  let px=W/2,py=H*.8,items,parts_,score,combo,lives,t,over,raf,prev=0,shake=0;
-  const reset=()=>{items=[];parts_=[];score=combo=t=shake=0;lives=3;over=false};reset();
-  const boom=(x,y,h)=>{for(let i=0;i<16;i++)parts_.push({x,y,vx:Math.cos(i*.4)*(80+i*9),vy:Math.sin(i*.4)*(80+i*9),a:1,h})};
-  E("button",{textContent:"Exit",onclick:()=>{cancelAnimationFrame(raf);o.remove();window.arcade=false;showBan()}},o);
-  c.onpointermove=e=>{px=e.clientX;py=e.clientY-50};
-  c.onpointerdown=e=>{if(over)return reset();if(kind=="dodge")return c.onpointermove(e);
-    const i=items.findIndex(b=>Math.hypot(b.x-e.clientX,b.y-e.clientY)<b.r+14);if(i<0){combo=0;return}const b=items.splice(i,1)[0];
-    if(b.bad){lives--;combo=0;shake=14}else{combo++;score+=1+(combo/5|0)}boom(b.x,b.y,b.h)};
-  const loop=ms=>{raf=requestAnimationFrame(loop);const dt=Math.min(.033,(ms-(prev||ms))/1000);prev=ms;if(document.hidden)return;
-    const beat=window.FX&&!audio.paused?FX.bass:.3+.2*Math.sin(t*6);
-    if(!over){t+=dt;if(Math.random()<dt*(1.6+t/20)){const bad=Math.random()<(kind=="dodge"?.7:.18),pop=kind=="pop";items.push({x:30+Math.random()*(W-60),y:pop?H+30:-30,v:(pop?-1:1)*(120+t*4+Math.random()*90),r:pop?30:16,bad,h:bad?0:Math.random()*300+40})}}
-    g.save();g.fillStyle=`hsl(${250+beat*60} 60% ${6+beat*10}%)`;g.fillRect(0,0,W,H);if(shake>0){g.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);shake-=dt*40}
-    g.fillStyle="#ffffff55";for(let i=0;i<50;i++)g.fillRect(i*97%W,(i*173+t*(30+i%5*30))%H,2,6);
-    for(const b of items){if(!over)b.y+=b.v*dt;const r=b.r*(1+beat*.2);g.fillStyle=b.bad?"#ff2d55":`hsl(${b.h} 100% 68%)`;g.beginPath();g.arc(b.x,b.y,r,0,7);g.fill();g.strokeStyle="#fff";g.lineWidth=b.bad?5:2;g.stroke();g.fillStyle="#000";g.textAlign="center";g.textBaseline="middle";g.font=`bold ${r}px sans-serif`;g.fillText(b.bad?"✕":"★",b.x,b.y);
-      if(kind=="dodge"&&!over&&!b.hit&&Math.hypot(b.x-px,b.y-py)<b.r+14){b.hit=1;boom(b.x,b.y,b.h);if(b.bad){lives--;shake=18;combo=0}else{combo++;score+=2+(combo/5|0)}}
-      if(kind=="dodge"&&!b.hit&&b.bad&&b.y>H){b.hit=1;score++}
-      if(kind=="pop"&&!b.bad&&!b.hit&&b.y<-30){b.hit=1;lives--;combo=0}}
-    items=items.filter(b=>!(b.hit&&kind=="dodge"&&b.y<H)&&b.y>-60&&b.y<H+60);
-    for(const p of parts_){p.x+=p.vx*dt;p.y+=p.vy*dt;p.a-=dt*1.8;g.globalAlpha=Math.max(0,p.a);g.fillStyle=`hsl(${p.h} 100% 70%)`;g.fillRect(p.x,p.y,5,5)}g.globalAlpha=1;parts_=parts_.filter(p=>p.a>0).slice(-200);
-    if(kind=="dodge"){g.fillStyle="#22d3ee";g.beginPath();g.moveTo(px,py-20);g.lineTo(px+16,py+14);g.lineTo(px,py+6);g.lineTo(px-16,py+14);g.fill();g.fillStyle="#fb923c";g.fillRect(px-3,py+8,6,8+Math.random()*14)}
-    g.restore();g.fillStyle="#fff";g.textAlign="left";g.textBaseline="alphabetic";g.font="bold 18px sans-serif";g.fillText(score+"  "+"♥".repeat(Math.max(0,lives))+(combo>4?"  "+combo+"x":""),12,40);
-    if(!over&&lives<=0){over=true;const b=best();b[kind]=Math.max(b[kind]||0,score);saveS()}
-    if(over||t<3){g.textAlign="center";g.fillText(over?"Game over: "+score+". Tap to retry":kind=="dodge"?"Drag to fly: grab ★, avoid ✕":"Pop ★ bubbles, leave ✕ alone",W/2,H*.4)}};
-  raf=requestAnimationFrame(loop)}
-const page=$("v-games");
-new MutationObserver(()=>{if($("arcbox")||!page.querySelector(".gamecard"))return;const box=E("div",{id:"arcbox"});page.querySelector(".gamecard").before(box);
-  for(const [k,n] of [["dodge","Neon Dodge"],["pop","Bubble Pop"]])E("button",{className:"gamecard",textContent:"▶ "+n+" · best "+top_(k),onclick:()=>arcade(k)},box);
-  const d=E("details",{},box);E("summary",{textContent:"Arcade achievements and banners"},d);
-  for(const [n,w,need,bn,col,k] of goals){const ok=top_(k)>=need,b=E("button",{className:"gamecard",textContent:(ok?"★ ":"☆ ")+n+": "+w+" → "+bn+" banner"+(ok?" (tap to use)":""),disabled:!ok,onclick:()=>{S.banner=bn;saveS();showBan()}},d);if(ok)b.style.background=col}
-}).observe(page,{childList:true});
-setTimeout(showBan,1500);
 })();
 </script>
+<style>
+*{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+#v-home li,#v-library li,#v-stats li{content-visibility:auto;contain-intrinsic-size:auto 56px}
+body.lit #edge{box-shadow:inset 0 0 40px 4px hsl(260 100% 65%)!important}
+body.lit #mini,body.lit #disc{box-shadow:0 0 18px #a855f7!important}
+</style>
+<script>
+// iPhone: the lights follow the song from a small offline copy, leaving playback untouched
+(()=>{if(!window.IOS)return;let id=null,env=[],prev=0,hue=200,flash=0,last=0;const w=new Float32Array(256);
+audio.addEventListener("playing",async()=>{const me=now;if(me==id||!tracks[me])return;id=me;env=[];
+  try{if(audio.duration>720)return;const Off=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+    const buf=await new Off(1,1,22050).decodeAudioData(await tracks[me].file.arrayBuffer());if(id!=me)return;
+    const d=buf.getChannelData(0),n=buf.sampleRate/20|0,out=[];
+    for(let i=0;i<d.length;i+=n){let a=0,low=0,b=0;const e=Math.min(i+n,d.length);for(let j=i;j<e;j++){low+=.06*(d[j]-low);a+=d[j]*d[j];b+=low*low}out.push([Math.sqrt(a/(e-i)),Math.sqrt(b/(e-i))])}
+    env=out}catch(e){}});
+const tick=t=>{requestAnimationFrame(tick);if(t-prev<33||audio.paused||document.hidden||window.gaming)return;prev=t;
+  const [v,b]=env[audio.currentTime*20|0]||[0,0],bass=Math.min(1,b*3);
+  for(let i=0;i<w.length;i++)w[i]=v*(i%2?1:-1)*(.6+.8*((i*37)%11)/11);
+  if(bass>.5&&t-last>400){last=t;flash=1;hue=45+(hue+67)%270}flash*=.85;
+  window.FX={w,bass,flash,hue}};
+requestAnimationFrame(tick)})();
+</script>
+<style>
+/* top headings look like the rest of the text: no dark gradient fill */
+html body:not([data-light]) :is(main,#full>div) :is(h1,h2){background:none!important;color:#fff!important;-webkit-text-fill-color:#fff;animation:none!important}
+</style>
 </body></html>
